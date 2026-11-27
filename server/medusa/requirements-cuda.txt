@@ -1,0 +1,13 @@
+# --ai on Windows or Linux with an NVIDIA GPU: the original OmniVoice on PyTorch.
+#   pip install -r requirements-cuda.txt
+#
+# torch and torchaudio come from PyTorch's own index: PyPI's Windows wheels are
+# CPU-only. 2.8.0 is the version OmniVoice's README installs; the cu128 build
+# bundles the CUDA 12.8 runtime (no CUDA toolkit needed) and wants NVIDIA
+# driver 570 or newer. For another CUDA build, change both the index and the
+# +cuXXX suffixes; see https://pytorch.org/get-started/locally/
+--extra-index-url https://download.pytorch.org/whl/cu128
+-r requirements-ai.txt
+torch==2.8.0+cu128
+torchaudio==2.8.0+cu128
+omnivoice==0.2.1

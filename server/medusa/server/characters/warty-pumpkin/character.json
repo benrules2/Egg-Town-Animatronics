@@ -1,0 +1,8 @@
+{
+  "title": "Warty Pumpkin",
+  "voice": "",
+  "stage": true,
+  "model": "z-ai/glm-5.3-flash",
+  "shared": false,
+  "backstage": false
+}

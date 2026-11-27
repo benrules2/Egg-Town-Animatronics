@@ -1,0 +1,5 @@
+# --ai on an Apple silicon Mac: OmniVoice and Parakeet speech-to-text via MLX.
+#   pip install -r requirements-mlx.txt
+-r requirements-ai.txt
+mlx-audio==0.5.0
+sentencepiece  # mlx-audio speech-to-text tokenizers

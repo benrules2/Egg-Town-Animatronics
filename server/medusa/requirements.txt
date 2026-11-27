@@ -1,0 +1,5 @@
+# The plain stub (beeps, --echo, --reply) and fake_device.py. For --ai, install
+# requirements-mlx.txt (Apple silicon) or requirements-cuda.txt (NVIDIA GPU)
+# instead; both include this file.
+websockets>=13
+zeroconf>=0.130

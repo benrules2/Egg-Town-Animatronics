@@ -1,0 +1,150 @@
+# Medusa
+
+Medusa runs a room full of talking heads: ESP32 robot heads (the firmware is in
+`../../firmware`) and virtual ones drawn in a browser on the Stage. You talk,
+and they answer, talk to each other, act out scenes, look things up, join a
+Google Meet, or tell you what they think of a photo.
+
+A head streams its mic over a WebSocket (`/ws`, port 8765). The server works
+out when someone has finished speaking, then with `--ai`:
+
+    speech-to-text  ->  Command A+ (Cohere)  ->  OmniVoice TTS  ->  back to the head
+
+It runs on your own computer (Linux or WSL2 with an NVIDIA GPU, or an Apple
+silicon Mac). Heads on the same WiFi find it by themselves over mDNS, and the
+config page is at **http://localhost:8080**, open only on that computer until
+you choose otherwise (see [Who can reach it](#who-can-reach-it)). A Cloudflare
+tunnel, for heads away from home, is optional. The head-to-server protocol is in
+[`../../docs/server-spec.md`](../../docs/server-spec.md).
+
+```
+server/          server.py (entry point), pipeline.py, room.py, web.py, headprint.py,
+                 fake_device.py, dryrun.py, settings.json, personas/, voices/, recordings/, web/
+run.sh           starts the server (python server/server.py --ai --save)
+cloudflare/      config.example.yml, access.md
+requirements*.txt
+```
+
+## Quick start (Linux or WSL2)
+
+With the NVIDIA driver (570 or newer on the Windows side for WSL2; `nvidia-smi`
+should work in the shell) and Python 3.10 to 3.13:
+
+```bash
+git clone https://github.com/benrules2/Egg-Town-Animatronics.git egg-town-animatronics
+cd egg-town-animatronics/server/medusa
+python -m venv .venv
+.venv/bin/pip install -r requirements-cuda.txt
+cp server/.env.example server/.env    # then fill in COHERE_API_KEY
+./run.sh
+```
+
+`requirements-cuda.txt` pulls torch 2.8.0+cu128 (about 3 GB) and OmniVoice.
+Check the GPU is visible with
+`.venv/bin/python -c "import torch; print(torch.cuda.is_available())"`.
+The first start downloads OmniVoice (about 3.3 GB) into `~/.cache/huggingface`;
+it's ready when it logs `config page at http://localhost:8080`.
+
+In `server/.env`, `COHERE_API_KEY` is needed for `--ai`. Optional:
+`TAVILY_API_KEY` (web search), `OPENROUTER_API_KEY` (printing new heads), and
+the People settings described in `server/people.py`. `.env` is gitignored.
+
+On a Mac (Apple silicon): `pip install -r requirements-mlx.txt` instead.
+OmniVoice then runs through MLX and speech-to-text locally (Parakeet).
+
+Useful flags: `--save` (keep utterances in `server/recordings/`), `--no-mdns`,
+`--voice-steps 32` (better, slower voice), `--help` for the rest.
+
+## Who can reach it
+
+Out of the box:
+
+- **Heads** connect on port 8765 from anywhere on your network (that's how
+  they find it).
+- **The config page and Stage** are on `http://localhost:8080`, on this
+  computer only. The page has no login of its own, so this keeps the rest of
+  the network out.
+
+To use the page from a phone or another computer (for example to record a voice
+on a phone, which gets the HTTPS page on port 8443), start it with
+`--web-host 0.0.0.0`. Everyone on your network then gets in as an admin, so only
+do that on a network you trust. To reach it from outside, use the Cloudflare
+tunnel below, which logs people in with Cloudflare Access.
+
+## Running it as a service (optional)
+
+```bash
+pm2 start ./run.sh --interpreter bash --name medusa
+pm2 save                 # remember it
+pm2 startup              # start pm2 (and medusa) at boot
+pm2 logs medusa          # follow the log
+pm2 restart medusa       # after pulling changes
+```
+
+Don't also start `./run.sh` by hand while pm2 runs it: the ports are taken.
+
+## The pages
+
+- `/` is the config page:
+  - **Home**: what's running, quick ways to start something, and a setup checklist.
+  - **Show**: the scenario (a saved setup per demo), who's on, scenes, conversation settings, Google Meet,
+    and showing them a photo or link.
+  - **Characters**: names, personalities, voices and faces; print a face for a physical head.
+  - **Voices**: clone a voice, the default voice and its quality, and try a line.
+  - **Heads**: the physical heads, their characters, servo and room calibration, and blinking.
+  - **People**: who may log in (through Cloudflare Access), as an admin or a guest.
+  - **Server**: the live log, who's connected, and what's healthy.
+- `/stage` is the Stage: virtual heads, animated in the browser, joining the room
+  through its speakers and (optionally) its mic.
+- `/stage?camera` is the camera extra: no heads, just a phone's rear camera, its latest
+  frame (every 15 seconds) shown to every head whose model can see, every ~5 lines.
+
+## Smoke test without AI
+
+Two terminals:
+
+```bash
+.venv/bin/python server/server.py --port 18765 --web-port 0 --web-https-port 0 --no-mdns   # replies with beeps
+.venv/bin/python server/fake_device.py ws://localhost:18765/ws                            # pretends to be a head
+```
+
+(Its own port and no pages, so it doesn't clash with a running server.) `fake_device.py`
+should print `audio_start`, `audio_end` and `got 21120 bytes (0.66s audio)`.
+That's the WebSocket path working with no GPU or keys involved.
+
+## Cloudflare Tunnel
+
+Optional: for heads and browsers away from your network. (Also needed on WSL2
+with its default NAT networking, which doesn't pass mDNS or inbound LAN
+connections through; or switch WSL2 to mirrored networking.) You need a domain
+on Cloudflare:
+
+```bash
+cloudflared tunnel login                  # pick the domain in the browser
+cloudflared tunnel create medusa          # prints the tunnel ID, writes its credentials .json
+cloudflared tunnel route dns medusa head.example.com
+cloudflared tunnel route dns medusa medusa.example.com
+cp cloudflare/config.example.yml ~/.cloudflared/medusa.yml
+$EDITOR ~/.cloudflared/medusa.yml         # tunnel ID, credentials path, hostnames
+cloudflared tunnel --config ~/.cloudflared/medusa.yml run medusa
+```
+
+The head hostname goes to `http://localhost:8765` and the page's hostname to
+`http://localhost:8080`; the Stage's own socket, `/stage-ws` on the page's
+hostname, goes to `http://localhost:8765` too. Run it as a systemd service to
+keep it up.
+
+Before using it, put both hostnames behind **Cloudflare Access**, following
+[cloudflare/access.md](cloudflare/access.md): a service token (Service Auth) for
+the head hostname and an email login for the page. Access is the only login
+the page has. Heads connect with `wss://` and the `CF-Access-Client-Id` /
+`CF-Access-Client-Secret` headers; test the head hostname with `fake_device.py`
+as shown in access.md.
+
+## What's been tested
+
+In use: WSL2 (Ubuntu) on an RTX 3060, with the PyTorch backend on CUDA and
+Cohere Transcribe. Earlier, on an Apple silicon Mac: the plain stub with
+`fake_device.py`, `--ai` with the MLX backend, and the PyTorch backend on
+Apple's MPS. `setup.ps1` and `run.ps1` are from a native-Windows setup that
+was never used.

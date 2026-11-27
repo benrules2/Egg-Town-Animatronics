@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medusa · Stage</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  /* A dark stage whatever the page theme, like the Server tab's console. */
+  :root { --bg: #0d0c0b; --text: #ecebe6; --muted: #9c9a93; --line: #34332f; --accent: #e9b949;
+          --ok: #5cbf86; --warn: #e0a84a; --danger: #e5675a; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); overflow: hidden;
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .stage { position: fixed; inset: 0; display: flex; flex-direction: column;
+           background: radial-gradient(ellipse 70% 55% at 50% 42%, #2b2620 0%, #14120f 60%, var(--bg) 100%); }
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 auto 0 0; font-weight: 600; letter-spacing: .02em; }
+  header a { color: var(--muted); text-decoration: none; font-size: 13px; }
+  header a:hover { color: var(--text); }
+  button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #1b1a18; color: var(--text);
+           border-radius: 999px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.on { border-color: var(--danger); color: var(--danger); }
+  /* What the mic (or the call) hears: a bar along the button's bottom, grey while the heads here talk. */
+  button.level { background: linear-gradient(var(--ok), var(--ok)) no-repeat left bottom / var(--level, 0%) 2px, #1b1a18; }
+  button.level.deaf { background: linear-gradient(var(--muted), var(--muted)) no-repeat left bottom / var(--level, 0%) 2px, #1b1a18; }
+  #note.away { cursor: pointer; text-decoration: underline; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--danger); }
+  .heads { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 0 16px 16px;
+           grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  .head { position: relative; min-height: 0; display: flex; flex-direction: column; }
+  .head canvas { flex: 1; min-height: 0; width: 100%; display: block; }
+  .head .name { text-align: center; font-size: 14px; color: var(--muted); padding: 4px 0 0;
+                display: flex; justify-content: center; align-items: center; gap: 6px; transition: color .2s; }
+  .head.talking .name { color: var(--accent); }
+  .empty { margin: auto; max-width: 420px; padding: 0 16px; text-align: center; color: var(--muted); }
+  .empty a { color: var(--accent); }
+  .curtain { position: fixed; inset: 0; display: grid; place-items: center; z-index: 5;
+             background: rgba(13, 12, 11, .72); backdrop-filter: blur(3px); }
+  /* Buttons are inline-flex, which would beat the hidden attribute. */
+  [hidden] { display: none !important; }
+  .curtain > div { text-align: center; }
+  .curtain button { font-size: 17px; padding: 12px 26px; background: var(--accent); color: #1d1606;
+                    border-color: var(--accent); font-weight: 600; }
+  .curtain p { color: var(--muted); font-size: 13px; text-align: center; margin: 12px 0 0; }
+  /* The camera's view while it's on, so nobody's watched without knowing. */
+  #camView { height: 30px; border-radius: 6px; border: 1px solid var(--danger); transform: scaleX(-1); }
+  /* The camera extra fills the stage with its view: the rear camera, so not mirrored. */
+  .extra #camView { width: 100%; height: 100%; min-height: 0; object-fit: contain; transform: none; }
+  #note { font-size: 13px; color: var(--muted); }
+  #note.bad { color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <header>
+    <h1>Stage</h1>
+    <span id="note"></span>
+    <button id="wrapBtn" title="Let the line playing finish, and nobody answers it; a scene gets its curtain (W)">Wrap up</button>
+    <button id="stopBtn" title="Everyone stops talking now (Esc)">■ Stop</button>
+    <button id="micBtn" title="Let the heads hear this computer's microphone">Mic off</button>
+    <video id="camView" muted playsinline hidden></video>
+    <button id="camBtn" hidden title="The heads glance through this computer's camera every few seconds: what they see is background they may remark on now and then. Only the latest picture is kept, in memory, and shown to the heads' model every few lines.">Camera off</button>
+    <button id="meetBtn" title="Join a call: the heads hear another tab (a Google Meet), and every head, on stage or not, speaks through this one. Then present this tab in the call, with its audio.">Meet off</button>
+    <a href="/">Config ↗</a>
+  </header>
+  <div class="heads" id="heads"></div>
+</div>
+<div class="curtain" id="curtain">
+  <div><button id="startBtn">Raise the curtain</button>
+    <p>The heads join the room and speak through this computer.</p></div>
+</div>
+
+<script src="/face.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const MIC_RATE = 16000, MIC_FRAME = 640;  // 40 ms, as a head sends
+// Replies start this far behind real time, so a late frame doesn't gap the voice.
+const PLAY_LEAD_S = 0.15;
+// How long the eyes stay wide on a surprised cue (the server allows 1.5 s).
+const SURPRISE_MS = 1500, BLINK_MS = 200;
+// Only some of the heads: /stage?heads=bob,alice
+const only = (new URLSearchParams(location.search).get("heads") || "").split(",").filter(Boolean);
+// The camera extra, /stage?camera: a phone in the corner of the room. It
+// carries no head, only its rear camera's view for every head's prompt.
+const extra = new URLSearchParams(location.search).has("camera");
+
+let audio = null;      // AudioContext, made on the start click
+let wsPort = 8765;
+const heads = new Map();  // face name -> StageHead
+let mic = null;        // {stream, node, ws, id} while the mic is on
+let bridge = null;     // {stream, node, ws, streams} while listening to a call
+let cam = null;        // {stream, timer, last, sent, wake} while the camera's on
+
+function note(text, bad = false) {
+  $("note").textContent = text;
+  $("note").className = bad ? "bad" : "";
+}
+
+// On the LAN the heads' WebSocket is its own port. Through the tunnel it's
+// /stage-ws on this hostname: /ws only lets the heads' service token through,
+// while /stage-ws is under the same Access login as this page.
+function wsUrl() {
+  if (!location.port || location.port === "443") {
+    return (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/stage-ws";
+  }
+  return `ws://${location.hostname}:${wsPort}/ws`;
+}
+
+class StageHead {
+  constructor(face) {
+    this.face = face;
+    this.rig = null;
+    this.ws = null;
+    this.connected = false;
+    this.el = document.createElement("div");
+    this.el.className = "head";
+    this.el.innerHTML = `<canvas></canvas><div class="name"><span class="dot"></span><span></span></div>`;
+    this.el.querySelector(".name span:last-child").textContent = face.title;
+    this.canvas = this.el.querySelector("canvas");
+    // Playback: queued audio, and jaw/eye events timed on the audio clock.
+    this.reply = null;     // {rate, jawS, track, at}
+    this.sources = [];
+    this.events = [];      // {t, jaw} or {t, eyes, ms}
+    this.doneAt = null;    // audio_end came; playback_done once the clock gets here
+    this.jaw = 0; this.jawTarget = 0;
+    this.eyes = "open"; this.eyesUntil = 0;
+    this.phase = Math.random() * 100;
+    this.closed = false;
+    this.replaced = false;  // another stage window took this head over
+    this.active = false;    // this window wants it on stage (it's the one in view)
+  }
+
+  async load() {
+    const src = (frame) => `/api/character-image?name=${encodeURIComponent(this.face.name)}&frame=${frame}`;
+    const [face, closed, surprised] = await Promise.all(["face", "closed", "surprised"].map((f) => loadFaceImage(src(f))));
+    this.rig = new FaceRig({ face, closed, surprised }, this.face.face.window, this.face.face.jaw);
+  }
+
+  get playing() { return !!this.reply || this.doneAt !== null; }
+
+  connect() {
+    if (this.closed) return;
+    this.active = true;
+    this.replaced = false;
+    if (this.ws && this.ws.readyState <= WebSocket.OPEN) return;
+    const ws = this.ws = new WebSocket(wsUrl());
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => {
+      this.connected = true;
+      ws.send(JSON.stringify({
+        type: "hello", protocol: 1, device_id: this.face.device_id,
+        mic: { sample_rate: MIC_RATE, format: "s16le", channels: 1, frame_samples: MIC_FRAME },
+        speaker_buffer_bytes: 65536, full_duplex: false, features: ["drive", "jaw_track"], body: FACE_BODY }));
+      this.send({ type: "listening" });
+      renderStatus();
+    };
+    ws.onmessage = (e) => (typeof e.data === "string" ? this.control(JSON.parse(e.data)) : this.audioFrame(e.data));
+    ws.onclose = (e) => {
+      if (ws !== this.ws) return;
+      this.connected = false;
+      this.stopAudio();
+      // The server drops the older of two connections for one head (4000):
+      // fighting back would bounce the head between windows forever.
+      this.replaced = e.code === 4000;
+      if (this.replaced) this.active = false;
+      renderStatus();
+      // As a head does: try again every 2 s.
+      setTimeout(() => this.active && !this.closed && this.connect(), 2000);
+    };
+  }
+
+  close() {
+    this.closed = true;
+    if (this.ws) this.ws.close();
+    this.el.remove();
+  }
+
+  send(msg) {
+    // Mic audio (an ArrayBuffer) goes as it is; control messages as JSON.
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(msg instanceof ArrayBuffer ? msg : JSON.stringify(msg));
+  }
+
+  control(msg) {
+    if (msg.type === "audio_start") {
+      this.stopAudio();
+      this.reply = { rate: msg.sample_rate, jawS: (msg.jaw_ms || 20) / 1000, track: "jaw_ms" in msg,
+                     at: audio.currentTime + PLAY_LEAD_S };
+    } else if (msg.type === "audio_end") {
+      if (this.reply) {
+        this.doneAt = this.reply.at;
+        // The audio clock says when it's done, as a hidden window's frames
+        // (tick) stop: an empty clip there ends then, even in the background.
+        const mark = audio.createBufferSource();
+        mark.buffer = audio.createBuffer(1, 1, audio.sampleRate);
+        mark.connect(audio.destination);
+        mark.onended = () => { this.sources = this.sources.filter((s) => s !== mark); this.finish(); };
+        mark.start(this.doneAt);
+        this.sources.push(mark);
+      }
+      this.reply = null;
+    } else if (msg.type === "audio_cancel") {
+      this.stopAudio();
+      this.send({ type: "listening" });
+    } else if (msg.type === "eyes") {
+      this.setEyes(msg.pose, msg.ms);
+    }
+    // "drive": the server moves everything already; nothing else to do.
+  }
+
+  // [n][cue][n jaw percents][PCM] when tracked, else just PCM.
+  audioFrame(buf) {
+    const r = this.reply;
+    if (!r) return;
+    const bytes = new Uint8Array(buf);
+    let offset = 0, cue = 0, jaws = [];
+    if (r.track) {
+      const n = bytes[0];
+      cue = bytes[1];
+      jaws = Array.from(bytes.subarray(2, 2 + n));
+      offset = 2 + n;
+    }
+    const pcm = new Int16Array(buf.slice(offset, offset + ((bytes.length - offset) & ~1)));
+    if (!pcm.length) return;
+    // Fell behind (a slow line): carry on from now.
+    if (r.at < audio.currentTime + 0.02) r.at = audio.currentTime + 0.05;
+    const clip = audio.createBuffer(1, pcm.length, r.rate), ch = clip.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+    const src = audio.createBufferSource();
+    src.buffer = clip;
+    src.connect(audio.destination);
+    src.start(r.at);
+    src.onended = () => (this.sources = this.sources.filter((s) => s !== src));
+    this.sources.push(src);
+    if (cue === 1) this.events.push({ t: r.at, eyes: "surprised", ms: SURPRISE_MS });
+    else if (cue === 2) this.events.push({ t: r.at, eyes: "blink", ms: BLINK_MS });
+    jaws.forEach((pct, i) => this.events.push({ t: r.at + i * r.jawS, jaw: pct / 100 }));
+    r.at += clip.duration;
+  }
+
+  stopAudio() {
+    for (const s of this.sources) { try { s.stop(); } catch {} }
+    this.sources = [];
+    this.events = [];
+    this.reply = null;
+    this.doneAt = null;
+    this.jawTarget = 0;
+  }
+
+  // The reply has played (stopAudio clears doneAt first, so a cut-off one doesn't count).
+  finish() {
+    if (this.doneAt === null) return;
+    this.doneAt = null;
+    this.jawTarget = 0;
+    this.send({ type: "playback_done" });
+    this.send({ type: "listening" });
+  }
+
+  setEyes(pose, ms) {
+    this.eyes = pose;
+    this.eyesUntil = ms ? audio.currentTime + ms / 1000 : 0;
+  }
+
+  // Once a frame: due events, the reply finishing, and drawing.
+  tick(now, dt) {
+    while (this.events.length && this.events[0].t <= now) {
+      const ev = this.events.shift();
+      if ("jaw" in ev) this.jawTarget = ev.jaw;
+      else this.setEyes(ev.eyes, ev.ms);
+    }
+    if (this.eyesUntil && now >= this.eyesUntil) { this.eyes = "open"; this.eyesUntil = 0; }
+    if (this.doneAt !== null && now >= this.doneAt) this.finish();
+    // A servo doesn't jump: ease towards where the jaw should be.
+    this.jaw += (this.jawTarget - this.jaw) * Math.min(1, dt * 28);
+    this.el.classList.toggle("talking", this.playing);
+    if (!this.rig) return;
+    const fit = fitCanvas(this.canvas);
+    if (!fit) return;
+    this.phase += dt;
+    const tilt = Math.sin(this.phase * 0.7) * 0.018 + Math.sin(this.phase * 1.9) * 0.006 + this.jaw * 0.025;
+    this.rig.draw(fit.g, fit.w, fit.h, { jaw: this.jaw, eyes: this.eyes, tilt });
+  }
+}
+
+function layout() {
+  const n = Math.max(1, heads.size), box = $("heads").getBoundingClientRect();
+  // Columns that give each head the most room, heads being taller than wide.
+  let best = 1, bestSize = 0;
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const size = Math.min(box.width / cols / 0.8, box.height / rows);
+    if (size > bestSize) { best = cols; bestSize = size; }
+  }
+  $("heads").style.setProperty("--cols", best);
+}
+
+function renderStatus() {
+  for (const h of heads.values()) h.el.querySelector(".dot").className = "dot" + (h.connected ? " ok" : " bad");
+  if (!audio) return;
+  const on = [...heads.values()].filter((h) => h.connected).length;
+  const away = [...heads.values()].filter((h) => h.replaced).map((h) => h.face.title);
+  $("note").classList.toggle("away", away.length > 0);
+  if (away.length) return note(`${away.join(", ")} went on stage in another window; click here to bring ${away.length > 1 ? "them" : "it"} back`, true);
+  // An HTTPS page on the LAN (8443) can't open the plain ws:// socket.
+  if (heads.size && !on) note(location.protocol === "https:" && location.port
+    ? "Can't reach the heads' socket from an HTTPS LAN page; use port 8080 or the tunnel" : "Can't reach the server's head socket; retrying…", true);
+  else note(heads.size ? `${on} of ${heads.size} on stage` : "");
+}
+
+async function syncFaces() {
+  let data;
+  try { data = await (await fetch("/api/stage", { cache: "no-store" })).json(); }
+  catch { return; }
+  wsPort = data.ws_port;
+  const guest = data.role === "guest";
+  $("camBtn").hidden = guest;
+  if (extra) {
+    if (guest) note("Only an admin can be the heads' camera", true);
+    return;
+  }
+  const faces = data.characters.filter((f) => !only.length || only.includes(f.name));
+  const names = new Set(faces.map((f) => f.name));
+  for (const [name, h] of heads) if (!names.has(name)) { h.close(); heads.delete(name); }
+  for (const face of faces) {
+    const old = heads.get(face.name);
+    // A new face or name on the Characters tab: swap them in. (Its prompt and
+    // voice are the server's business.)
+    const look = (c) => JSON.stringify([c.title, c.face]);
+    if (old && look(old.face) === look(face)) continue;
+    if (old) { old.close(); heads.delete(face.name); }
+    const h = new StageHead(face);
+    heads.set(face.name, h);
+    $("heads").append(h.el);
+    h.load().catch((e) => note(e.message, true));
+    if (inView()) h.connect();
+  }
+  if (!heads.size) {
+    $("heads").innerHTML = guest
+      ? `<p class="empty">Nobody's on the stage yet. On the <a href="/#characters">Characters tab</a>,
+        give your character a face and tick “On the stage”; an admin then lets it out from backstage.</p>`
+      : `<p class="empty">Nobody's on the stage yet. On the <a href="/#show">Show tab</a>,
+        click a face to bring it on.</p>`;
+  } else {
+    $("heads").querySelector(".empty")?.remove();
+  }
+  // Nobody on: nothing to unlock audio for, and the message says what to do.
+  // Heads only connect once the curtain's raised (inView), so none speaks before.
+  $("curtain").hidden = !!audio || !heads.size;
+  layout();
+  renderStatus();
+}
+
+let last = performance.now();
+function frame(ts) {
+  const dt = Math.min(0.1, (ts - last) / 1000);
+  last = ts;
+  const now = audio ? audio.currentTime : ts / 1000;
+  for (const h of heads.values()) h.tick(now, dt);
+  requestAnimationFrame(frame);
+}
+
+// --- The mic: 16 kHz, 40 ms frames, through the first head on stage ---
+
+const MIC_WORKLET = `
+class Down extends AudioWorkletProcessor {
+  constructor() { super(); this.step = sampleRate / ${MIC_RATE}; this.t = 0; this.sum = 0; this.n = 0;
+                  this.out = new Int16Array(${MIC_FRAME}); this.k = 0; }
+  process(inputs) {
+    const ch = inputs[0][0];
+    if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      // Averaging down to 16 kHz keeps what's above 8 kHz out.
+      this.sum += ch[i]; this.n++; this.t++;
+      if (this.t < this.step) continue;
+      this.t -= this.step;
+      this.out[this.k++] = Math.max(-32768, Math.min(32767, this.sum / this.n * 32767));
+      this.sum = 0; this.n = 0;
+      if (this.k === this.out.length) {
+        this.port.postMessage(this.out.buffer, [this.out.buffer]);
+        this.out = new Int16Array(${MIC_FRAME}); this.k = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor("down", Down);`;
+
+async function micOn() {
+  if (!window.isSecureContext || !navigator.mediaDevices) {
+    throw new Error("Browsers only allow the mic on secure pages: open this through the tunnel, or on localhost");
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  await addWorklet();
+  const node = new AudioWorkletNode(audio, "down");
+  const m = mic = { stream, node, ws: null, id: "mic-" + Math.random().toString(36).slice(2, 8) };
+  node.port.onmessage = (e) => {
+    // Half duplex, as a head: nothing goes in while any head here is talking.
+    const deaf = [...heads.values()].some((h) => h.playing);
+    showLevel($("micBtn"), e.data, deaf);
+    if (!deaf && m.ws?.readyState === WebSocket.OPEN) m.ws.send(e.data);
+  };
+  // The worklet only runs while connected to the output; it writes silence.
+  audio.createMediaStreamSource(stream).connect(node).connect(audio.destination);
+  micConnect(m);
+}
+
+// The mic is its own ear on the server (a bridge that wants no copies of the
+// heads' voices: they play here already). Sent through a head, as it was, it
+// went quiet whenever that head went on stage in another window.
+function micConnect(m) {
+  const ws = m.ws = new WebSocket(wsUrl());
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    ws.send(JSON.stringify({
+      type: "hello", protocol: 1, role: "bridge", voice: false, device_id: m.id,
+      mic: { sample_rate: MIC_RATE, format: "s16le", channels: 1, frame_samples: MIC_FRAME } }));
+    ws.send(JSON.stringify({ type: "listening" }));
+  };
+  ws.onclose = () => {
+    if (mic === m && ws === m.ws) setTimeout(() => mic === m && ws === m.ws && micConnect(m), 2000);
+  };
+}
+
+function micOff() {
+  if (!mic) return;
+  const m = mic;
+  mic = null;
+  m.stream.getTracks().forEach((t) => t.stop());
+  m.node.disconnect();
+  if (m.ws) m.ws.close(1000, "mic off");
+  showLevel($("micBtn"), null);
+}
+
+// A frame's loudness on `btn`'s bar (null clears it); `deaf` greys it.
+function showLevel(btn, buf, deaf = false) {
+  btn.classList.toggle("level", !!buf);
+  btn.classList.toggle("deaf", deaf);
+  if (!buf) return;
+  const pcm = new Int16Array(buf);
+  let sum = 0;
+  for (let i = 0; i < pcm.length; i++) sum += pcm[i] * pcm[i];
+  const rms = Math.sqrt(sum / pcm.length);
+  btn.style.setProperty("--level", Math.min(100, Math.round(Math.sqrt(rms / 3000) * 100)) + "%");
+}
+
+function renderMic() {
+  $("micBtn").textContent = mic ? "● Mic on" : "Mic off";
+  $("micBtn").classList.toggle("on", !!mic);
+}
+
+async function post(path) {
+  const res = await fetch(path, { method: "POST", body: "{}" });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "request failed");
+  return data;
+}
+
+$("wrapBtn").onclick = async () => {
+  try { note((await post("/api/wrap-up")).wrapping ? "Wrapping up after this line" : "Nobody's talking"); }
+  catch (e) { note(e.message, true); }
+};
+
+$("stopBtn").onclick = async () => {
+  try { await post("/api/stop"); note("Stopped"); }
+  catch (e) { note(e.message, true); }
+};
+
+// Esc stops everyone, W wraps up: no other tab needed mid-call.
+window.addEventListener("keydown", (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !audio) return;
+  if (e.key === "Escape" && !$("stopBtn").hidden) $("stopBtn").onclick();
+  else if (e.key.toLowerCase() === "w" && !$("wrapBtn").hidden) $("wrapBtn").onclick();
+});
+
+$("micBtn").onclick = async () => {
+  if (!audio) return;
+  $("micBtn").disabled = true;
+  try {
+    if (mic) micOff(); else await micOn();
+    try { localStorage.setItem("stage.mic", mic ? "1" : ""); } catch {}
+  } catch (e) { note(e.message, true); }
+  $("micBtn").disabled = false;
+  renderMic();
+};
+
+// --- Camera: the heads glance at the room ---
+//
+// A frame every CAM_EVERY_MS, written up on the server as background for
+// every head's prompt. One that's barely changed isn't sent again, only a
+// "still on" (the server forgets the view a minute after the last word).
+// Every 15s with a change of 8 to send, a candy held up to it didn't count:
+// asked what Sam was holding, the heads saw a frame minutes old.
+const CAM_EVERY_MS = 3000, CAM_SIDE = 768, CAM_CHANGED = 3, CAM_RESEND_MS = 20000;
+
+// A plain canvas: an older iPhone's Safari can't make a blob from an OffscreenCanvas.
+function camCanvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  return c;
+}
+
+function camThumb(video) {
+  // A tiny greyscale copy, to tell whether anything's changed.
+  const c = camCanvas(32, 24), g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(video, 0, 0, 32, 24);
+  const px = g.getImageData(0, 0, 32, 24).data, out = new Uint8Array(32 * 24);
+  for (let i = 0; i < out.length; i++) out[i] = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+  return out;
+}
+
+async function camGlance() {
+  const video = $("camView");
+  if (!cam || !video.videoWidth) return;
+  const thumb = camThumb(video);
+  const change = cam.last ? thumb.reduce((sum, v, i) => sum + Math.abs(v - cam.last[i]), 0) / thumb.length : 255;
+  let body = { still: true };
+  if (change >= CAM_CHANGED || Date.now() - cam.sent > CAM_RESEND_MS) {
+    const scale = Math.min(1, CAM_SIDE / Math.max(video.videoWidth, video.videoHeight));
+    const c = camCanvas(Math.round(video.videoWidth * scale), Math.round(video.videoHeight * scale));
+    c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
+    const blob = await new Promise((done) => c.toBlob(done, "image/jpeg", 0.75));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    body = { data: btoa(bin) };
+    cam.last = thumb;
+    cam.sent = Date.now();
+  }
+  try {
+    const res = await fetch("/api/camera", { method: "POST", body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "the camera glance failed");
+  } catch (e) { note(e.message, true); }
+}
+
+async function camOn() {
+  const video = { width: 1280, height: 720, ...(extra && { facingMode: { ideal: "environment" } }) };
+  const stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+  $("camView").srcObject = stream;
+  $("camView").hidden = false;
+  await $("camView").play();
+  cam = { stream, last: null, sent: 0, wake: null };
+  cam.timer = setInterval(camGlance, CAM_EVERY_MS);
+  setTimeout(camGlance, 1000);  // once the exposure settles
+  camWake();
+}
+
+// A phone that dims and locks stops its camera, so the extra keeps it awake.
+async function camWake() {
+  if (!extra || !cam || cam.wake || !navigator.wakeLock) return;
+  try {
+    cam.wake = await navigator.wakeLock.request("screen");
+    cam.wake.addEventListener("release", () => { if (cam) cam.wake = null; });
+  } catch {}
+}
+
+// Coming back to the page: the wake lock went when it was hidden, and iOS may
+// have ended the camera too.
+document.addEventListener("visibilitychange", async () => {
+  if (!extra || !cam || document.hidden) return;
+  if (cam.stream.getVideoTracks().every((t) => t.readyState === "ended")) {
+    camOff();
+    try { await camOn(); } catch (e) { note(e.message, true); }
+    renderCam();
+  } else camWake();
+});
+
+function camOff() {
+  if (!cam) return;
+  clearInterval(cam.timer);
+  cam.wake?.release().catch(() => {});
+  cam.stream.getTracks().forEach((t) => t.stop());
+  $("camView").srcObject = null;
+  $("camView").hidden = true;
+  cam = null;
+}
+
+function renderCam() {
+  $("camBtn").textContent = cam ? "● Camera on" : "Camera off";
+  $("camBtn").classList.toggle("on", !!cam);
+}
+
+$("camBtn").onclick = async () => {
+  $("camBtn").disabled = true;
+  try {
+    if (cam) camOff(); else await camOn();
+    if (!extra) try { localStorage.setItem("stage.cam", cam ? "1" : ""); } catch {}
+  } catch (e) { if (e.name !== "NotAllowedError") note(e.message, true); }
+  $("camBtn").disabled = false;
+  renderCam();
+};
+
+// --- Meet: a call's tab is the heads' ear, and this tab their voice ---
+//
+// The heads hear the tab picked here (getDisplayMedia gets a tab's sound:
+// everyone on the call, not this computer's mic) over a bridge connection,
+// and the server sends the bridge a copy of every head's voice. Presenting
+// this tab in the call, with its audio, puts the faces and voices there.
+
+let workletReady = null;
+function addWorklet() {
+  if (!workletReady) {
+    const url = URL.createObjectURL(new Blob([MIC_WORKLET], { type: "text/javascript" }));
+    workletReady = audio.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+  }
+  return workletReady;
+}
+
+function bridgeConnect() {
+  const ws = bridge.ws = new WebSocket(wsUrl());
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    ws.send(JSON.stringify({
+      type: "hello", protocol: 1, role: "bridge", device_id: bridge.id,
+      mic: { sample_rate: MIC_RATE, format: "s16le", channels: 1, frame_samples: MIC_FRAME } }));
+    ws.send(JSON.stringify({ type: "listening" }));
+    renderMeet();
+  };
+  ws.onmessage = (e) => {
+    if (!bridge || ws !== bridge.ws) return;
+    if (typeof e.data === "string") bridgeControl(JSON.parse(e.data)); else bridgeAudio(e.data);
+  };
+  ws.onclose = () => {
+    if (!bridge || ws !== bridge.ws) return;
+    bridgeCancel();
+    renderMeet();
+    setTimeout(() => bridge && ws === bridge.ws && bridgeConnect(), 2000);
+  };
+}
+
+// The heads on stage here already play through this tab: skip their copies.
+function playsHere(deviceId) {
+  return [...heads.values()].some((h) => h.connected && h.face.device_id === deviceId);
+}
+
+function bridgeControl(msg) {
+  const streams = bridge.streams;
+  if (msg.type === "tap_start") {
+    if (!playsHere(msg.device_id)) streams.set(msg.id, { rate: msg.sample_rate, at: audio.currentTime + PLAY_LEAD_S, sources: [] });
+  } else if (msg.type === "tap_end") {
+    streams.delete(msg.id);  // what's queued plays out
+  } else if (msg.type === "audio_cancel") {
+    bridgeCancel();
+  }
+}
+
+function bridgeAudio(buf) {
+  const s = bridge.streams.get(new Uint8Array(buf, 0, 1)[0]);
+  if (!s) return;
+  const pcm = new Int16Array(buf.slice(1, 1 + ((buf.byteLength - 1) & ~1)));
+  if (!pcm.length) return;
+  if (s.at < audio.currentTime + 0.02) s.at = audio.currentTime + 0.05;
+  const clip = audio.createBuffer(1, pcm.length, s.rate), ch = clip.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+  const src = audio.createBufferSource();
+  src.buffer = clip;
+  src.connect(audio.destination);
+  src.start(s.at);
+  bridge.playing.add(src);
+  src.onended = () => bridge && bridge.playing.delete(src);
+  s.at += clip.duration;
+}
+
+function bridgeCancel() {
+  if (!bridge) return;
+  for (const src of bridge.playing) { try { src.stop(); } catch {} }
+  bridge.playing.clear();
+  bridge.streams.clear();
+}
+
+async function meetOn() {
+  if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("This browser can't share a tab's sound; use Chrome or Edge");
+  // Chrome wants video asked for too; only the sound is kept.
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: true, preferCurrentTab: false, selfBrowserSurface: "exclude", systemAudio: "exclude",
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  stream.getVideoTracks().forEach((t) => t.stop());
+  const track = stream.getAudioTracks()[0];
+  if (!track) throw new Error("No sound came with that: pick the call's tab and tick “Also share tab audio”");
+  await addWorklet();
+  const node = new AudioWorkletNode(audio, "down");
+  node.port.onmessage = (e) => {
+    showLevel($("meetBtn"), e.data);
+    if (bridge?.ws?.readyState === WebSocket.OPEN) bridge.ws.send(e.data);
+  };
+  // As the mic: the worklet writes silence, so the call isn't played twice.
+  audio.createMediaStreamSource(new MediaStream([track])).connect(node).connect(audio.destination);
+  // The call's tab closed, or "Stop sharing".
+  track.onended = () => { meetOff(); renderMeet(); };
+  bridge = { stream, node, ws: null, streams: new Map(), playing: new Set(),
+             id: "bridge-" + Math.random().toString(36).slice(2, 8) };
+  bridgeConnect();
+}
+
+function meetOff() {
+  if (!bridge) return;
+  const b = bridge;
+  bridgeCancel();
+  bridge = null;
+  b.stream.getTracks().forEach((t) => t.stop());
+  b.node.disconnect();
+  if (b.ws) b.ws.close(1000, "meet off");
+  showLevel($("meetBtn"), null);
+  renderStatus();
+}
+
+function renderMeet() {
+  const up = bridge?.ws?.readyState === WebSocket.OPEN;
+  $("meetBtn").textContent = bridge ? (up ? "● In the call" : "● Joining the call…") : "Meet off";
+  $("meetBtn").classList.toggle("on", !!bridge);
+}
+
+$("meetBtn").onclick = async () => {
+  if (!audio) return;
+  $("meetBtn").disabled = true;
+  try {
+    if (bridge) meetOff(); else await meetOn();
+  } catch (e) { if (e.name !== "NotAllowedError") note(e.message, true); }
+  $("meetBtn").disabled = false;
+  renderMeet();
+};
+
+// Browsers only play sound after a click.
+$("startBtn").onclick = async () => {
+  if (extra) {
+    $("curtain").hidden = true;
+    if (!$("camBtn").hidden) $("camBtn").onclick();
+    return;
+  }
+  audio = new AudioContext();
+  await audio.resume();
+  $("curtain").hidden = true;
+  goOnStage();
+  let wantMic = false;
+  try { wantMic = !!localStorage.getItem("stage.mic"); } catch {}
+  if (wantMic) $("micBtn").onclick();
+  let wantCam = false;
+  try { wantCam = !!localStorage.getItem("stage.cam"); } catch {}
+  if (wantCam && !$("camBtn").hidden) $("camBtn").onclick();
+};
+
+// The heads stay on while this window's hidden (behind the config page or a
+// call, say). Another stage window raising its curtain takes them, and only
+// clicking the note here takes them back: taking them on focus bounced them
+// between windows, cutting off whoever was talking each time.
+function inView() { return !!audio; }
+function goOnStage() {
+  if (!inView()) return;
+  for (const h of heads.values()) h.connect();
+  renderStatus();
+}
+$("note").onclick = () => [...heads.values()].some((h) => h.replaced) && goOnStage();
+
+if (extra) {
+  // No heads and nothing to say: only the camera, its view filling the stage.
+  document.body.classList.add("extra");
+  document.title = "Medusa · Camera";
+  document.querySelector("header h1").textContent = "Camera";
+  for (const id of ["wrapBtn", "stopBtn", "micBtn", "meetBtn"]) $(id).hidden = true;
+  $("heads").append($("camView"));
+  $("startBtn").textContent = "Start the camera";
+  document.querySelector(".curtain p").textContent =
+    "The heads glance through this phone's rear camera every few seconds. Leave it plugged in, on this page.";
+}
+
+window.addEventListener("resize", layout);
+syncFaces();
+setInterval(syncFaces, 4000);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

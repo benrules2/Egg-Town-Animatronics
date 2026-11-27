@@ -1,0 +1,27 @@
+# Secrets
+.env
+# The HTTPS config page's self-signed certificate and key, made on first run
+.cert/
+# Cloudflare tunnel credentials and your filled-in config (see cloudflare/)
+cloudflare/*.json
+cloudflare/config.yml
+
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Saved utterances (--save); the server prunes these itself
+server/recordings/
+
+# Characters' faces (photos of people), made on the Characters tab
+server/characters/*/*.png
+server/people.json
+
+# Pre-rendered lines (room.py), made again if missing
+server/cache/
+
+# Your own setup: written by the config page, and voice clips of real people
+server/settings.json
+server/scenarios.json
+server/voices/

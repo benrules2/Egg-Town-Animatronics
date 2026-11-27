@@ -1,0 +1,7 @@
+.pio/
+recordings/
+__pycache__/
+# Tunnel token for flashing (load_env.py)
+.env
+.vscode/c_cpp_properties.json
+.vscode/launch.json

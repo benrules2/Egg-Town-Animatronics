@@ -1,0 +1,2918 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medusa</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #f5f4f0; --card: #ffffff; --text: #1d1d1b; --muted: #6b6a65; --line: #e2e0d9;
+    /* The Stage's gold, with dark text on it as there. */
+    --accent: #e9b949; --accent-text: #1d1606; --link: #2f6fdb; --danger: #c0392b; --ok: #2e8b57; --warn: #b7791f;
+    --field: #fbfaf7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --card: #212120; --text: #ecebe6; --muted: #9c9a93; --line: #34332f;
+      --accent: #e9b949; --accent-text: #1d1606; --link: #6b9cf0; --danger: #e5675a; --ok: #5cbf86; --warn: #e0a84a;
+      --field: #1b1b1a;
+    }
+  }
+  * { box-sizing: border-box; }
+  a { color: var(--link); }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+           flex-wrap: wrap; margin-bottom: 20px; position: sticky; top: 0; z-index: 5;
+           background: var(--bg); padding: 10px 0; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #stopBtn { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
+  #pauseBtn.paused { background: var(--warn); border-color: var(--warn); color: #fff; font-weight: 600; }
+  h1 { font-size: 22px; margin: 0; }
+  .short { display: none; }
+  /* A phone: the title, pill, Pause and Stop on one row. */
+  @media (max-width: 560px) {
+    header, header .controls { flex-wrap: nowrap; gap: 6px; }
+    h1 { font-size: 18px; }
+    header .long { display: none; }
+    header .short { display: inline; }
+    header button { padding: 7px 10px; white-space: nowrap; }
+  }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .pill { font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line);
+          background: var(--card); color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+            padding: 16px; margin-bottom: 16px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  /* A guest (people.py) only makes characters. */
+  body.guest #tabs > :not([data-tab="characters"]):not([href="/stage"]), body.guest header .controls,
+  body.guest #knowledgeSec, body.guest .admin-only { display: none; }
+  .people { display: grid; gap: 6px; margin: 8px 0 12px; }
+  .person { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px;
+            border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  .person .email { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+  .person .tag { color: var(--muted); font-size: 13px; }
+  .person.invited { border-color: var(--accent); }
+  #inviteText { width: 100%; font: inherit; }
+  .meet-pick { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0; }
+  select, input[type=text], input[type=number], input[type=url], input[type=email], textarea { width: 100%; font: inherit; color: var(--text);
+            background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  textarea { resize: vertical; min-height: 120px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--field); color: var(--text);
+           border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button.primary, label.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.danger { color: var(--danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  .voices { display: flex; flex-direction: column; gap: 8px; }
+  .voice { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center;
+           border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .voice.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .voice .name { font-weight: 600; }
+  .voice .text { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis;
+                 white-space: nowrap; }
+  .voice .actions { display: flex; gap: 6px; }
+  .voice .actions button { padding: 4px 9px; font-size: 13px; }
+  details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+  label.slider { display: block; }
+  label.slider span { display: flex; justify-content: space-between; font-size: 14px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100% - 32px);
+           background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: 14px;
+           opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  #toast.error { background: var(--danger); color: #fff; }
+  .rec { color: var(--danger); font-variant-numeric: tabular-nums; }
+  .steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 16px; }
+  .steps li::marker { color: var(--muted); font-weight: 600; }
+  .step-title { display: block; font-weight: 600; margin-bottom: 6px; }
+  .script { font-size: 17px; line-height: 1.5; padding: 12px 14px; border-radius: 10px;
+            background: var(--field); border: 1px solid var(--line); }
+  .meter { width: 90px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .meter div { height: 100%; width: 0; background: var(--ok); transition: width .05s; }
+  #recordBtn.recording { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .heads { display: flex; flex-direction: column; gap: 10px; }
+  .head { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .head.offline { opacity: .6; }
+  .head-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .head-top input { flex: 1; font-weight: 600; }
+  .head-top .head-name { flex: 1; font-weight: 600; }
+  .char-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .char-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px; cursor: pointer; background: var(--field);
+               display: flex; flex-direction: column; gap: 6px; text-align: left; font: inherit; color: var(--text); }
+  .char-card:hover, .char-card.active { border-color: var(--accent); }
+  .char-card .pic { width: 100%; aspect-ratio: 1; border-radius: 8px; display: grid; place-items: center; overflow: hidden;
+                    background: radial-gradient(ellipse 80% 70% at 50% 40%, #2b2620, #0d0c0b); color: #ecebe6;
+                    font-size: 34px; font-weight: 600; }
+  .char-card .pic img { width: 100%; height: 100%; object-fit: contain; }
+  .char-card .title { font-weight: 600; }
+  .char-card .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .char-card.new .pic { background: none; border: 1px dashed var(--line); color: var(--muted); }
+  /* Who's on: who's on is lit, who's waiting is dimmed. */
+  .cast .char-card.off { opacity: .55; }
+  .cast .char-card.off:hover { opacity: .85; }
+  .cast .char-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .cast .char-card.fixed { cursor: default; }
+  .cast .char-card.waiting .meta { color: var(--text); font-weight: 600; }
+  .char-section-title { font-size: 15px; margin: 18px 0 8px; }
+  #charPrompt { min-height: 220px; }
+  .head-id { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; }
+  .grid2 select { margin-top: 4px; }
+  .field-label { font-size: 13px; color: var(--muted); }
+  [hidden] { display: none !important; }
+  .switch { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .switch input { width: 18px; height: 18px; accent-color: var(--accent); }
+  #printCanvas { display: block; width: 100%; max-width: 420px; touch-action: none; cursor: grab;
+                 border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #printCanvas:active { cursor: grabbing; }
+  nav.tabs a { margin-left: auto; align-self: center; white-space: nowrap; padding-left: 8px; font-size: 14px; color: var(--muted); text-decoration: none; }
+  nav.tabs a:hover { color: var(--text); }
+  .stage-make { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 560px) { .stage-make { grid-template-columns: 1fr; } }
+  #facePreview { width: 100%; aspect-ratio: 4 / 5; display: block; border-radius: 8px;
+                 background: radial-gradient(ellipse 80% 60% at 50% 42%, #2b2620, #0d0c0b); }
+  .stage-make .slider { margin-bottom: 10px; }
+  .face-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .face-list .pill button { border: 0; background: none; padding: 0 0 0 4px; color: var(--muted); font-size: 13px; }
+  .frames { display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
+  .frame-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+  .frame-head b { margin-right: auto; }
+  .frame-head button, .frame-head label.button { padding: 3px 8px; font-size: 13px; }
+  .frame-img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px;
+               margin-top: 4px; background: var(--field); object-fit: cover; }
+  .frame-img.empty { display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+  label.button, a.button { font: inherit; border: 1px solid var(--line); background: var(--field); color: var(--text);
+                 border-radius: 8px; padding: 7px 12px; cursor: pointer; display: inline-block; text-decoration: none; }
+  .banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px;
+            border: 1px solid var(--warn); border-radius: 10px; font-size: 14px; }
+  .banner span { flex: 1 1 16em; }
+  /* Home */
+  .now { display: flex; flex-direction: column; gap: 8px; }
+  .now-row { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
+  .now-row button { padding: 4px 10px; font-size: 13px; }
+  .starts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 560px) { .starts { grid-template-columns: 1fr; } }
+  .starts > button, .starts > a.button { display: flex; flex-direction: column; gap: 2px; padding: 16px; text-align: left; border-radius: 10px; }
+  .starts b { font-size: 16px; }
+  .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .board > button { padding: 12px 10px; border-radius: 10px; }
+  .starts span { color: var(--muted); font-size: 13px; }
+  .checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .checklist li { display: grid; grid-template-columns: 1.2em 1fr; gap: 0 6px; }
+  .checklist .mark { font-weight: 700; color: var(--danger); }
+  .checklist .ok .mark { color: var(--ok); }
+  .checklist .hint { margin: 0; grid-column: 2; }
+  .scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .scenarios:empty { display: none; }
+  .scenario { display: inline-flex; }
+  .scenario .pick { border-radius: 8px 0 0 8px; }
+  .scenario .del { border-radius: 0 8px 8px 0; border-left: 0; color: var(--muted); padding: 7px 9px; }
+  .scenario .pick:only-child { border-radius: 8px; }
+  .guest-steps .done { color: var(--ok); }
+  .guest-steps .todo { opacity: .5; }
+  #printFold { margin: 0; border: 0; padding: 0; }
+  .cam-wrap { position: relative; max-width: 420px; margin-top: 10px; border-radius: 8px; overflow: hidden;
+              background: #000; }
+  .cam-wrap video { display: block; width: 100%; transform: scaleX(-1); }
+  .cam-guide { position: absolute; left: 50%; top: 47%; width: 40%; height: 72%; transform: translate(-50%, -50%);
+               border: 3px dashed rgba(255,255,255,.9); border-radius: 50%; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); }
+  .cam-count { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 72px;
+               font-weight: 700; text-shadow: 0 2px 12px rgba(0,0,0,.6); pointer-events: none; }
+  .sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  nav.tabs { display: flex; gap: 4px; margin: -4px 0 18px; border-bottom: 1px solid var(--line);
+             overflow-x: auto; scrollbar-width: none; }
+  nav.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
+                    padding: 8px 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  nav.tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+  /* More tabs off to the right. */
+  nav.tabs.more { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+                  mask-image: linear-gradient(to right, #000 85%, transparent); }
+  section[data-tab]:not(.shown) { display: none; }
+  .head-actions { display: flex; gap: 8px; margin-top: 10px; }
+  .calib { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .calib h3 { font-size: 14px; margin: 12px 0 4px; }
+  .calib h3:first-child { margin-top: 0; }
+  .calib-row { display: grid; grid-template-columns: 82px 1fr 44px; gap: 10px; align-items: center; }
+  .calib-row span:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .calib-row input { margin: 6px 0; }
+  @media (max-width: 560px) { .sizes { grid-template-columns: 1fr 1fr; } }
+  /* Server tab: a green-on-black console, whatever the page theme. */
+  section.matrix { min-width: 0; --m-bg: #010803; --m-green: #39ff6a; --m-mid: #22b84a; --m-dim: #14692c; --m-faint: #0b3518;
+                   --m-white: #e6ffe9; --m-amber: #ffc94a; --m-red: #ff5a4f;
+                   background: var(--m-bg); border-color: var(--m-faint); padding: 0; overflow: hidden;
+                   color: var(--m-green); font: 12.5px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+                   position: relative; }
+  .matrix::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                   background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.18) 2px 3px); }
+  .m-hero { position: relative; height: 104px; border-bottom: 1px solid var(--m-faint); }
+  .m-hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .m-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                   background: linear-gradient(to top, rgba(1,8,3,.96) 18%, rgba(1,8,3,.6) 55%, rgba(1,8,3,0)); }
+  .m-hero-text { position: absolute; left: 16px; bottom: 12px; right: 16px; z-index: 1; }
+  .m-title { font-size: 20px; font-weight: 700; letter-spacing: .12em; color: var(--m-white);
+             text-shadow: 0 0 6px var(--m-green), 0 0 18px var(--m-mid); }
+  .m-title .cursor { display: inline-block; width: .6em; height: 1em; margin-left: 4px; vertical-align: -2px;
+                     background: var(--m-green); box-shadow: 0 0 8px var(--m-green); animation: m-blink 1s steps(1) infinite; }
+  .m-stats { color: var(--m-mid); margin-top: 2px; }
+  .m-stats b { color: var(--m-green); font-weight: 600; }
+  .m-health { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .m-chip { border: 1px solid var(--m-mid); color: var(--m-green); border-radius: 3px; padding: 0 6px; font-size: 11px;
+            letter-spacing: .08em; cursor: default; }
+  .m-chip.bad { border-color: var(--m-amber); color: var(--m-amber); }
+  .m-block { padding: 12px 16px; border-bottom: 1px solid var(--m-faint); }
+  .m-label { color: var(--m-dim); letter-spacing: .14em; font-size: 11px; margin-bottom: 6px; }
+  .m-conns { display: flex; flex-direction: column; gap: 4px; }
+  .m-conn { display: grid; grid-template-columns: 10px minmax(56px, auto) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+  .m-conn .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--m-green);
+                   box-shadow: 0 0 8px var(--m-green); animation: m-pulse 2s ease-in-out infinite; }
+  .m-conn .who { color: var(--m-white); font-weight: 700; text-shadow: 0 0 6px var(--m-mid); }
+  .m-conn .where { color: var(--m-mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-conn .where .tag { color: var(--m-bg); background: var(--m-mid); padding: 0 5px; border-radius: 3px;
+                        font-weight: 700; margin-right: 6px; }
+  .m-conn .where .tag.tunnel { background: var(--m-amber); }
+  .m-conn .up { color: var(--m-dim); text-align: right; white-space: nowrap; }
+  .m-empty { color: var(--m-dim); }
+  .m-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 16px;
+             border-bottom: 1px solid var(--m-faint); }
+  .m-tools input { flex: 1 1 12em; min-width: 0; background: transparent; border: 1px solid var(--m-faint); color: var(--m-green);
+                   font: inherit; border-radius: 4px; padding: 5px 8px; caret-color: var(--m-green); }
+  .m-tools input::placeholder { color: var(--m-dim); }
+  .m-tools input:focus { outline: none; border-color: var(--m-mid); box-shadow: 0 0 0 1px var(--m-dim); }
+  .m-tools button { background: transparent; border: 1px solid var(--m-faint); color: var(--m-mid); font: inherit;
+                    border-radius: 4px; padding: 5px 9px; }
+  .m-tools button.on { color: var(--m-bg); background: var(--m-green); border-color: var(--m-green);
+                       box-shadow: 0 0 10px var(--m-dim); }
+  .m-log { height: 60vh; min-height: 260px; overflow-y: auto; padding: 8px 16px 14px; scrollbar-color: var(--m-dim) transparent;
+           white-space: pre-wrap; word-break: break-word; }
+  .m-line { display: block; color: var(--m-mid); }
+  .m-line .t { color: var(--m-dim); margin-right: 8px; text-shadow: none; font-weight: 400; }
+  .m-line.fresh { animation: m-fresh 1.4s ease-out; }
+  .m-line.heard { color: var(--m-white); text-shadow: 0 0 6px var(--m-mid); }
+  .m-line.said { color: var(--m-green); }
+  .m-line.link { color: var(--m-green); font-weight: 700; text-shadow: 0 0 8px var(--m-mid); }
+  .m-line.warn { color: var(--m-amber); }
+  .m-line.error { color: var(--m-red); text-shadow: 0 0 6px rgba(255,90,79,.5); }
+  .m-line.hide { display: none; }
+  @keyframes m-blink { 50% { opacity: 0; } }
+  @keyframes m-pulse { 50% { opacity: .35; box-shadow: 0 0 2px var(--m-green); } }
+  @keyframes m-fresh { from { color: var(--m-white); text-shadow: 0 0 10px var(--m-green); } }
+  @media (prefers-reduced-motion: reduce) {
+    .m-title .cursor, .m-conn .pulse, .m-line.fresh { animation: none; }
+  }
+  @media (max-width: 560px) { .m-conn { grid-template-columns: 10px auto minmax(0, 1fr); } .m-conn .up { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Medusa</h1>
+    <div class="controls">
+      <span class="pill"><span class="dot" id="headDot"></span><span id="headStatus" class="long">…</span><span
+        id="headCount" class="short"></span></span>
+      <button id="pauseBtn" title="Keep the heads quiet until you resume">Pause</button>
+      <button id="stopBtn" title="Everyone stops talking now">■ Stop</button>
+    </div>
+  </header>
+  <nav class="tabs" id="tabs">
+    <button data-tab="home">Home</button>
+    <button data-tab="show">Show</button>
+    <button data-tab="characters">Characters</button>
+    <button data-tab="voices">Voices</button>
+    <button data-tab="heads">Heads</button>
+    <button data-tab="people">People</button>
+    <button data-tab="server">Server</button>
+    <a href="/stage" target="_blank" title="Virtual heads, animated, joining the room from this browser">Stage ↗</a>
+  </nav>
+
+  <section data-tab="home">
+    <h2>Now</h2>
+    <div class="now" id="now"></div>
+  </section>
+
+  <section data-tab="home">
+    <h2>Start something</h2>
+    <div class="starts">
+      <button data-go="topic"><b>Start a conversation</b><span>Give them a topic</span></button>
+      <button data-go="sceneRequest"><b>Start a scene</b><span>They act something out</span></button>
+      <button data-go="meetUrl"><b>Send them to a Meet</b><span>Each joins the call</span></button>
+      <a class="button" href="/stage" target="_blank"><b>Open the Stage ↗</b><span>Virtual heads, in this browser</span></a>
+    </div>
+  </section>
+
+  <section data-tab="home" class="admin-only">
+    <h2>All together</h2>
+    <div class="board" id="board"></div>
+    <div class="row">
+      <input id="boardText" placeholder="Or type a line for them all to say" style="flex:1;min-width:180px">
+      <button id="boardSay" class="primary">Say it</button>
+    </div>
+    <p class="hint">Every head says it at once, in its own voice. Stop (top right) cuts it off.</p>
+  </section>
+
+  <section data-tab="home" class="admin-only">
+    <h2>Instructions for every head</h2>
+    <textarea id="ordersText" rows="3" style="min-height:70px" spellcheck="true"
+      placeholder="e.g. It's Halloween: trick-or-treaters come by, and you love talking about their costumes"></textarea>
+    <div class="row">
+      <select id="ordersWhen" style="width:auto">
+        <option value="0">Just keep it in mind</option>
+        <option value="60">…and nudge them after 1 quiet minute</option>
+        <option value="120">…and nudge them after 2 quiet minutes</option>
+        <option value="300">…and nudge them after 5 quiet minutes</option>
+        <option value="600">…and nudge them after 10 quiet minutes</option>
+      </select>
+      <button id="giveOrders" class="primary">Save</button>
+      <button id="clearOrders" hidden>Clear</button>
+    </div>
+    <p class="hint" id="ordersNow"></p>
+    <p class="hint">Added to every head's prompt on top of its character, from their next line, until you clear
+      it. Saving starts nothing. With a nudge, once no head has spoken for that long, the quietest is
+      reminded of these and goes first, and the others answer. Write "when quiet for 2 minutes" and the
+      nudge is picked for you.</p>
+  </section>
+
+  <section data-tab="home" id="setupSec" hidden>
+    <h2>Setup</h2>
+    <ul class="checklist" id="setup"></ul>
+  </section>
+
+  <section data-tab="heads">
+    <h2>Heads</h2>
+    <div class="row" style="margin-top:0"><button id="roomBtn">Calibrate room</button></div>
+    <p class="hint" style="margin-bottom:12px">Listens to the room for 5 s (keep quiet, but leave the usual background
+      noise) and sets how loud speech must be for each head.</p>
+    <div class="heads" id="heads"></div>
+    <label style="display:block;margin-top:12px"><span class="field-label">Heads that haven't picked a character play</span>
+      <select id="persona" style="width:auto"></select></label>
+    <p class="hint">Each head plays a character from the Characters tab, with its name (how the others and
+      you address it: "Ivy, what do you think?"), personality and voice; "New character…" makes one for it.
+      A head that changes character forgets what it was saying and remembers what the new one last said
+      (or what another head playing it knows), if anything. Virtual heads on the Stage play
+      their own character, and come and go on the Show tab. Calibrate a head to set its servo angles (or
+      whatever else it offers); they're saved on the head itself.</p>
+
+    <h2>Eyes</h2>
+    <label class="slider"><span>Blink about every <b id="blinkAvgVal"></b></span>
+      <input type="range" id="blinkAvg" min="1.5" max="30" step="0.5"></label>
+    <label class="slider"><span>Blink at most every <b id="blinkMinVal"></b></span>
+      <input type="range" id="blinkMin" min="1" max="20" step="0.5"></label>
+    <label class="slider"><span>Blink at least every <b id="blinkMaxVal"></b></span>
+      <input type="range" id="blinkMax" min="1" max="45" step="0.5"></label>
+    <label class="switch" style="margin-top:8px"><input type="checkbox" id="surprise">
+      Surprised eyes on surprising lines ("no way!", "wait, what?")</label>
+    <p class="hint">The server blinks one head at a time, never while someone's talking, and the
+      mics ignore the servo noise. Only heads marked "server-driven" (newer firmware); older ones
+      still blink on their own.</p>
+  </section>
+
+  <section data-tab="show">
+    <h2>Scenario</h2>
+    <div class="scenarios" id="scenarioList"></div>
+    <div id="scenarioEdit" hidden>
+      <label><span class="field-label">Name</span>
+        <input type="text" id="scenarioTitle" maxlength="40"></label>
+      <label style="display:block;margin-top:8px"><span class="field-label">What every head is told</span>
+        <textarea id="scenarioPrompt" rows="4" style="min-height:90px" spellcheck="true"
+          placeholder="e.g. You're on a table at Cohere's booth at a developer conference. People stopping by are engineers; show off, and keep it to a minute each."></textarea></label>
+      <div class="row"><button id="saveScenario">Save</button></div>
+    </div>
+    <div class="row">
+      <input type="text" id="newScenario" maxlength="40" placeholder="New scenario, e.g. Work demo" style="flex:1 1 14em">
+      <button id="addScenario">Save what's on now as a new one</button>
+    </div>
+    <p class="hint">A scenario keeps who's on (the Stage, and the character each physical head plays), the
+      conversation settings, the shared knowledge and what every head is told. Switching stops whatever's
+      being said, and first saves what's on now into the scenario you leave, so each comes back as you left it.</p>
+  </section>
+
+  <section data-tab="show">
+    <h2>Who's on</h2>
+    <div class="banner" id="noStage" hidden>
+      <span>No Stage window is open, so characters on stage can't join yet.</span>
+      <a class="button" href="/stage" target="_blank">Open the Stage ↗</a>
+    </div>
+    <p class="hint" style="margin-top:0">Click a face to bring it on stage, or send it back. Characters on stage
+      join the room while a <a href="/stage" target="_blank">stage window ↗</a> is open; physical heads are on
+      whenever they're connected.</p>
+    <div class="char-grid cast" id="castList"></div>
+    <p class="hint" id="castHint"></p>
+  </section>
+
+  <section data-tab="show">
+    <h2>Set the scene</h2>
+    <div class="row" style="margin-top:0">
+      <input type="text" id="sceneRequest" placeholder="e.g. a Shakespeare play, or a job interview gone wrong" style="flex:1">
+      <button id="startScene" class="primary">Start a scene</button>
+    </div>
+    <p class="hint" id="sceneCast"></p>
+    <div id="sceneStatus" class="hint"></div>
+    <div class="row" id="sceneControls" hidden><button id="endScene">End scene</button></div>
+    <p class="hint">Or just say it: "let's act out a Shakespeare play". One head calls places while
+      the server casts everyone who's on and outlines the story, then they play it out beat by beat. Say
+      "cut" (or "that's enough") to end it; talk during it and they'll work you in.</p>
+  </section>
+
+  <section data-tab="show">
+    <h2>Conversation</h2>
+    <label class="switch"><input type="checkbox" id="conversation"> Heads talk to each other</label>
+    <label class="slider" style="margin-top:12px"><span>Lines before they wait for a person
+      <b id="maxLinesVal"></b></span>
+      <input type="range" id="maxLines" min="1" max="12" step="1"></label>
+    <label class="slider"><span>Chattiness <b id="chattinessVal"></b></span>
+      <input type="range" id="chattiness" min="0" max="100" step="5"></label>
+    <p class="hint">How readily another head chimes in after one has spoken. Low: they mostly answer
+      once and wait for you. Middle: they carry on only when a line calls for it. High: they
+      keep chatting up to the line limit. Asked a question by name, a head always answers.</p>
+    <label class="switch" style="margin-top:12px"><input type="checkbox" id="webSearch"> Look things up on the web</label>
+    <p class="hint" id="webSearchHint">When a question needs something current (news, scores, the weather), a head
+      says it'll look it up, searches, then answers. Adds a second or two to those replies.</p>
+    <div class="row">
+      <input type="text" id="topic" placeholder="Topic, e.g. the best pizza in Toronto" style="flex:1">
+      <button id="startConvo" class="primary">Start a conversation</button>
+    </div>
+    <p class="hint">Only one head talks at a time and they never hear each other's audio; each
+      gets the other's words as text. Speak in a gap between lines to cut in.</p>
+  </section>
+
+  <section data-tab="show">
+    <h2>Google Meet</h2>
+    <div class="row">
+      <input type="url" id="meetUrl" placeholder="meet.google.com/abc-defg-hij" style="flex:1 1 16em">
+      <button id="meetGo" class="primary">Send them in</button>
+    </div>
+    <div class="meet-pick" id="meetPick"></div>
+    <div class="people" id="meetList"></div>
+    <p class="hint">Each head you pick joins the call as a member of its own, with its face as its camera
+      and its voice as its mic, and hears everyone on the call. They join as guests: admit them in Meet.
+      A head on the stage moves into the call while it's there.</p>
+  </section>
+
+  <section data-tab="show">
+    <h2>Show them something</h2>
+    <div class="row" style="margin-top:0">
+      <label class="button primary">Take a photo<input type="file" id="shareCamera" accept="image/*" capture="environment" hidden></label>
+      <label class="button">Choose a file<input type="file" id="shareFile" accept="image/*,.pdf,.docx,.txt,.md" hidden></label>
+    </div>
+    <div class="row">
+      <input type="url" id="shareUrl" placeholder="or paste a link" style="flex:1">
+      <button id="shareLink">Show them</button>
+    </div>
+    <div id="shareStatus" class="hint"></div>
+    <p class="hint">"What do you think of this?" A photo, a PDF, Word or text document, or a web page.
+      One head takes a look, then they tell you what they really think.</p>
+    <p class="hint">To let them see the room all the time, open <a href="/stage?camera" target="_blank">/stage?camera ↗</a>
+      on a spare phone: its rear camera, with no head of its own.</p>
+  </section>
+
+  <section id="clone" data-tab="voices">
+    <h2>Clone a new voice</h2>
+    <p id="insecure" class="hint" hidden style="margin-top:0"></p>
+    <ol class="steps">
+      <li><span class="step-title">Name it</span>
+        <input type="text" id="voiceName" placeholder="e.g. theo"></li>
+      <li><span class="step-title">Read this out loud</span>
+        <div class="script" id="script"></div>
+        <div class="row">
+          <button id="recordBtn" class="primary">● Record</button>
+          <div class="meter"><div id="meterBar"></div></div>
+          <span id="recordState" class="rec"></span>
+          <button id="nextScript" style="margin-left:auto">Different line</button>
+        </div>
+        <audio id="review" controls hidden style="width:100%;margin-top:10px"></audio>
+        <p class="hint">A quiet room, phone about a hand's width from your mouth, your normal
+          speaking voice. 5–10 seconds is plenty; it stops by itself at 15.
+          <label style="cursor:pointer;text-decoration:underline">Or upload a recording
+            <input type="file" id="voiceFile" accept="audio/*,video/*" hidden></label>.</p></li>
+      <li><span class="step-title">Clone it</span>
+        <div class="row"><button id="saveVoice" class="primary" disabled>Clone voice</button>
+          <span id="cloneState" class="hint" style="margin:0"></span></div></li>
+      <li id="useStep" hidden><span class="step-title">Give it to a character</span>
+        <div class="row"><select id="useHead" style="width:auto"></select>
+          <button id="useVoice" class="primary">Use this voice</button>
+          <button id="helloVoice">Say hello on it</button></div></li>
+    </ol>
+  </section>
+
+  <section data-tab="voices">
+    <h2>Default voice</h2>
+    <div class="voices" id="voices"></div>
+  </section>
+
+  <section data-tab="voices">
+    <h2>Voice quality</h2>
+    <div class="grid2">
+      <label class="slider"><span>Quality steps <b id="stepsVal"></b></span>
+        <input type="range" id="steps" min="8" max="32" step="2">
+        <p class="hint">Fewer is faster: a sentence in a cloned voice takes about 0.5 s at 8 steps, 1 s at 16 and
+          1.6 s at 26 (on the RTX 3060), a short phrase a little less.</p></label>
+      <label class="slider"><span>First words <b id="firstStepsVal"></b></span>
+        <input type="range" id="firstSteps" min="0" max="32" step="2">
+        <p class="hint">Steps for a reply's first few words when no filler goes first: fewer gets them out sooner
+          (at 26 steps, 12 halves the wait), a little rougher. 0: the same as the rest.</p></label>
+      <label class="slider"><span>Loudness <b id="gainVal"></b></span>
+        <input type="range" id="gain" min="-12" max="12" step="1">
+        <p class="hint">Soft-limited, so it won't clip; past +6 dB it starts to sound squashed.</p></label>
+    </div>
+  </section>
+
+  <section data-tab="voices">
+    <h2>Try it</h2>
+    <textarea id="tryText" rows="2" style="min-height:60px">Hello! I'm a robot head, and this is my voice.</textarea>
+    <div class="row">
+      <select id="tryHead" style="width:auto"></select>
+      <button id="playHere">Play here</button>
+      <label class="switch" id="togetherBox" style="margin:0"><input type="checkbox" id="together" checked>
+        All at once</label>
+      <button id="sayOnHead" class="primary">Say it on the head</button>
+      <span id="tryState" class="hint" style="margin:0"></span>
+    </div>
+    <p class="hint">Audio is tuned for the head's tiny speaker (bass cut, treble lifted), so it
+      sounds thin on a laptop. "Say it on the head" for the real thing.</p>
+  </section>
+
+  <section data-tab="characters" id="guestWelcome" hidden>
+    <h2>Hi <span id="guestEmail"></span>!</h2>
+    <ol class="steps guest-steps">
+      <li id="guestMake"><span class="step-title">Make your character <span class="done">✓</span></span>
+        <p class="hint" style="margin:0">Up to <span id="guestLimit">2</span>: a name, a personality (or generate
+          one), a voice and a face from a photo. Switch on "On the stage" for it.</p></li>
+      <li id="guestLetOn"><span class="step-title">Get let on the stage</span>
+        <div class="hint" style="margin:0" id="guestStage"></div></li>
+      <li><span class="step-title">Open your Stage</span>
+        <a class="button" href="/stage" target="_blank">Open the Stage ↗</a></li>
+    </ol>
+    <p class="hint">Characters the admins share are yours to put on your stage too.</p>
+  </section>
+
+  <section data-tab="characters">
+    <h2>Characters</h2>
+    <div class="char-grid" id="charList"></div>
+    <p class="hint">Who the heads are: a name, a personality, and optionally a voice and a face. Heads pick
+      one on the Heads tab; a character with a face can be printed for a physical head, or put on the stage.
+      <span class="admin-only">Click a face to edit it; bring characters on and off on the
+      <a href="#show">Show tab</a>.</span></p>
+  </section>
+
+  <section id="print" data-tab="characters" hidden>
+    <h2 id="charHeading">New character</h2>
+    <label><span class="field-label">Name</span>
+      <input type="text" id="charTitle" maxlength="40" placeholder="What everyone calls them"></label>
+
+    <h3 class="char-section-title">Who they are</h3>
+    <div class="row" style="margin-top:0">
+      <input type="text" id="charIdea" style="flex:1;min-width:200px"
+             placeholder="Describe them (a grumpy pirate who knits), or leave blank to be surprised">
+      <button id="charGenerate">✨ Generate</button>
+    </div>
+    <textarea id="charPrompt" spellcheck="true" style="margin-top:8px"
+              placeholder="Their personality: who they are, how they talk, their quirks."></textarea>
+    <p class="hint">Written to them ("You are…"). Generate one from a description, or tweak it by hand;
+      changes apply from their next line.</p>
+
+    <div class="admin-only">
+      <h3 class="char-section-title">Model</h3>
+      <select id="charModel" style="width:auto"></select>
+      <p class="hint">What they think with for everyday lines. Cohere's run on the Cohere key; the others go
+        through OpenRouter (billed there) and take a little longer to start talking. Deep thinking, scenes
+        and the rest stay on Cohere.</p>
+    </div>
+
+    <h3 class="char-section-title">Voice <span class="hint">(optional)</span></h3>
+    <div class="row" style="margin-top:0">
+      <select id="faceVoice" style="width:auto;flex:1"></select>
+      <button id="charHear">▶ Hear it</button>
+    </div>
+    <div id="faceClone">
+      <div class="script" id="faceScript" style="margin-top:8px"></div>
+      <div class="row">
+        <button id="faceRecord">● Record</button>
+        <div class="meter"><div id="faceMeterBar"></div></div>
+        <span id="faceRecordState" class="rec"></span>
+        <button id="faceNextScript" style="margin-left:auto">Different line</button>
+      </div>
+      <audio id="faceReview" controls hidden style="width:100%;margin-top:10px"></audio>
+      <p class="hint">Have them read the line in their normal voice, 5–10 seconds. It's cloned when you save.
+        <label style="cursor:pointer;text-decoration:underline">Or upload a recording
+          <input type="file" id="faceVoiceFile" accept="audio/*,video/*" hidden></label>.</p>
+    </div>
+
+    <div id="faceDesign" hidden>
+      <div class="row">
+        <input type="text" id="designText" style="flex:1"
+               placeholder="e.g. a creepy old witch, or: male, elderly, very low pitch, british accent">
+        <button id="designMake">Make it</button>
+        <button id="designAgain" hidden>Another one</button>
+      </div>
+      <audio id="designReview" controls hidden style="width:100%;margin-top:10px"></audio>
+      <p class="hint" id="designState">OmniVoice makes up a voice to fit: a man or a woman, an age, a pitch, a whisper
+        or an accent. Keep trying until one fits; it's cloned when you save.</p>
+    </div>
+
+    <h3 class="char-section-title">Face <span class="hint">(optional)</span></h3>
+    <ol class="steps">
+      <li><span class="step-title">Upload a photo</span>
+        <div class="row" style="margin-top:0">
+          <label class="button">Choose a photo<input type="file" id="printFile" accept="image/*" hidden></label>
+          <button id="camBtn">Use the webcam</button>
+          <button id="redoCutout" hidden>Cut out again</button>
+          <button id="useOriginal" hidden>Use my photo as it is</button>
+          <button id="removeFace" class="danger" hidden>Remove the face</button>
+          <span id="cutoutState" class="hint" style="margin:0"></span></div>
+        <div id="camBox" hidden>
+          <div class="cam-wrap"><video id="camVideo" autoplay playsinline muted></video>
+            <div class="cam-guide"></div><div class="cam-count" id="camCount"></div></div>
+          <div class="row"><button id="snapBtn" class="primary">Take photo</button>
+            <button id="camCancel">Cancel</button></div>
+          <p class="hint">Fill the oval with your head, hair and ears, and look straight at the camera.
+            Even light from the front works best.</p>
+        </div>
+        <p class="hint">Any photo of someone looking at the camera. The background is removed and the
+          head cut out for you. Skip this for a character that's only a voice.</p></li>
+      <li id="printWindowStep" hidden><span class="step-title">Line up the eye window</span>
+        <label style="display:block;max-width:420px;margin-bottom:10px"><span class="field-label">Made for</span>
+          <select id="printFit"><option value="plate">The face plate (134 × 175 mm)</option>
+            <option value="tube">Any size (set by the tube)</option></select></label>
+        <canvas id="printCanvas"></canvas>
+        <div class="grid2" style="margin-top:10px;max-width:420px">
+          <label class="slider"><span>Width <b id="winWidthVal"></b></span>
+            <input type="range" id="winWidth" min="30" max="110" step="1"></label>
+          <label class="slider"><span>Height <b id="winHeightVal"></b></span>
+            <input type="range" id="winHeight" min="15" max="70" step="1"></label>
+        </div>
+        <div class="row" id="fitRow">
+          <button id="fitPlate">Fit the mouth to the jaw</button>
+          <button id="unfitPlate" hidden>Undo the fit</button>
+          <span id="fitState" class="hint" style="margin:0"></span></div>
+        <p class="hint">Drag the box over the eyes and eyebrows. Only what's inside it changes between
+          expressions; the face page marks it to cut out. Sizes are as printed. On the face plate, the box is
+          the plate's eye hole: widen or narrow it to size the face, and put the notch in the plate's outline
+          just under the lips. Otherwise it's printed one frame of the tube tall, so a taller box makes a
+          smaller face.</p></li>
+      <li id="printEyesStep" hidden><span class="step-title">Make the expressions</span>
+        <div class="row" style="margin-top:0">
+          <button id="genEyes" class="primary">Generate closed &amp; surprised eyes</button>
+          <span id="genState" class="hint" style="margin:0"></span></div>
+        <div class="frames" id="frames" style="margin-top:12px"></div>
+        <p class="hint">The strip as it prints, top to bottom, one piece with no gaps. Rolled round the
+          tube, it turns a quarter per frame from open (at rest) to closed to blink, or the other way to
+          surprised for big moments; the top one is a spare. Not happy with one? Generate it again, or upload your own.</p></li>
+      <li id="printSizeStep" hidden><span class="step-title">Print it, for a physical head</span>
+        <div class="sizes">
+          <label><span class="field-label">Tube diameter (mm)</span>
+            <input type="number" id="tubeMm" min="20" max="80" step="0.5"></label>
+          <label class="slider" id="headScaleRow"><span class="field-label">Head size <b id="headScaleVal"></b></span>
+            <input type="range" id="headScale" min="50" max="100" step="1"></label>
+          <label><span class="field-label">Paper</span>
+            <select id="paper"><option value="letter">Letter</option><option value="a4">A4</option></select></label>
+        </div>
+        <label class="switch" style="margin-top:10px"><input type="checkbox" id="markWindow" checked>
+          Mark the eye window to cut out</label>
+        <p class="hint" id="printSizes"></p>
+        <div class="row"><button id="downloadPrint" class="primary">Download print (PDF)</button>
+          <span id="pdfState" class="hint" style="margin:0"></span></div>
+        <p class="hint">Measure across the end of your toilet roll tube; it sets the scale of everything,
+          since each frame is a quarter of its circumference. The face and the strip print on a page each.
+          Print at 100% (Actual size, not Fit to page) and check the 50 mm ruler before gluing.</p></li>
+      <li id="printStageStep" hidden><span class="step-title">Its mouth, and the stage</span>
+        <div class="stage-make">
+          <canvas id="facePreview"></canvas>
+          <div>
+            <label class="slider"><span>Mouth line <b id="mouthYVal"></b></span>
+              <input type="range" id="mouthY" min="15" max="85" step="1"></label>
+            <label class="slider"><span>Jaw width <b id="jawWVal"></b></span>
+              <input type="range" id="jawW" min="20" max="100" step="1"></label>
+            <label class="switch" style="margin-top:6px"><input type="checkbox" id="charStage"> On the stage</label>
+            <label class="switch admin-only" style="margin-top:6px"
+              title="Every guest can put it on their stage (only admins can change it)">
+              <input type="checkbox" id="charShared"> Shared with every guest</label>
+            <p class="hint" id="charBackstageNote" style="margin-top:4px" hidden>Backstage: waiting for an admin to
+              let it on the stage.</p>
+            <p class="hint" style="margin-top:4px"><a href="/stage" target="_blank">Open the stage ↗</a></p>
+          </div>
+        </div>
+        <p class="hint">Set the mouth line just between the lips; the strip below it, as wide as the jaw,
+          drops open like a ventriloquist's dummy. On the stage, the character joins the room as a head of
+          its own, while a stage window has it open; its mouth and eyes move as it talks, blinks and gets
+          surprised.</p></li>
+    </ol>
+    <div class="row" style="margin-top:18px">
+      <button id="saveChar" class="primary">Save character</button>
+      <button id="closeChar">Close</button>
+      <button id="deleteChar" class="danger" style="margin-left:auto">Delete</button>
+      <span id="saveCharState" class="hint" style="margin:0"></span>
+    </div>
+    <p class="hint admin-only" id="assignNote" hidden></p>
+  </section>
+  <section data-tab="characters" id="knowledgeSec">
+    <h2>Shared knowledge</h2>
+    <textarea id="knowledgeText" rows="6" spellcheck="true"
+              placeholder="- Cohere's mission is to do whatever it takes to scale intelligence and serve humanity."></textarea>
+    <div class="row"><button id="saveKnowledge">Save</button></div>
+    <p class="hint">Every head knows this, whatever its character, and so does the hive mind. Facts, one per
+      line, work best; they use them when it fits. Applies from the next line. Each scenario (on the Show tab)
+      keeps its own.</p>
+  </section>
+
+  <section data-tab="people">
+    <h2>People</h2>
+    <p class="hint" id="peopleStatus"></p>
+    <div class="people" id="peopleList"></div>
+    <div class="row">
+      <input type="email" id="inviteEmail" placeholder="their@email.com" style="flex:1 1 14em">
+      <select id="inviteRole" style="width:auto">
+        <option value="guest">Guest: makes their own heads</option>
+        <option value="admin">Admin: everything</option>
+      </select>
+      <button id="inviteBtn">Invite</button>
+    </div>
+    <p class="hint" id="inviteHint">Inviting doesn't email anyone; it just lets them in. Send them this:</p>
+    <textarea id="inviteText" rows="3" readonly></textarea>
+    <div class="row"><button id="copyInvite">Copy message</button>
+      <button id="mailInvite" class="primary" hidden>Email it to them</button></div>
+    <p class="hint">They log in with that email: Cloudflare sends them a one-time code. A guest sees only the
+      Characters tab, with their own characters (up to two), and the stage with just theirs. Removing someone
+      also ends their login.</p>
+  </section>
+
+  <section class="matrix" data-tab="server" aria-label="Server log and connections">
+    <div class="m-hero">
+      <canvas id="mRain" aria-hidden="true"></canvas>
+      <div class="m-hero-text">
+        <div class="m-title">MEDUSA://SERVER<span class="cursor"></span></div>
+        <div class="m-stats" id="mStats">connecting…</div>
+        <div class="m-health" id="mHealth"></div>
+      </div>
+    </div>
+    <div class="m-block">
+      <div class="m-label">// CONNECTED</div>
+      <div class="m-conns" id="mConns"><span class="m-empty">no heads connected</span></div>
+    </div>
+    <div class="m-tools">
+      <input type="text" id="mFilter" placeholder="filter: heard, Max, warning…" spellcheck="false" autocomplete="off">
+      <button id="mFollow" class="on" title="Keep scrolled to the newest line">follow</button>
+      <button id="mErrors" title="Only warnings and errors">errors only</button>
+      <button id="mCopy" title="Copy the lines shown here">copy</button>
+      <button id="mDownload" title="Save the lines shown here as a text file">download</button>
+      <button id="mClear" title="Clear the lines shown here (the server keeps its own)">clear</button>
+    </div>
+    <div class="m-log" id="mLog" role="log" aria-live="off"></div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script src="/face.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let state = null;
+
+function toast(msg, error = false) {
+  const t = $("toast");
+  // A safety net: whatever an error says, it's a toast, not a page.
+  msg = String(msg);
+  t.textContent = msg.length > 240 ? msg.slice(0, 239) + "…" : msg;
+  t.className = "show" + (error ? " error" : "");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.className = ""), error ? 5000 : 2500);
+}
+
+// Whether `el` already shows `data` (anything JSON); if not, it's remembered as
+// drawn. The poll redraws only what changed: a button redrawn under the pointer
+// loses its click, and a checkbox being ticked resets.
+function unchanged(el, data) {
+  const key = JSON.stringify(data);
+  if (el.dataset.drawn === key) return true;
+  el.dataset.drawn = key;
+  return false;
+}
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method, headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if ((res.headers.get("Content-Type") || "").startsWith("audio/")) {
+    if (!res.ok) throw new Error("request failed");
+    return res.blob();
+  }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "request failed");
+  return data;
+}
+
+function render(s) {
+  state = s;
+  const guest = s.role === "guest";
+  document.body.classList.toggle("guest", guest);
+  $("guestWelcome").hidden = !guest;
+  if (guest) {
+    renderGuestSteps(s);
+    if (location.hash !== "#characters") showTab("characters");
+  }
+  renderPeople(s);
+  renderMeet(s);
+  renderFaceVoices(s);
+  if (s.https_url && !window.isSecureContext && !$("insecure").dataset.linked) {
+    $("insecure").dataset.linked = "1";
+    $("insecure").innerHTML = "Browsers only allow the microphone on secure pages. " +
+      `Open <a href="${s.https_url}">${s.https_url}</a> to record here ` +
+      "(tap past the certificate warning once), or upload a recording below.";
+  }
+  const sel = $("persona");
+  sel.innerHTML = "";
+  for (const c of s.characters) sel.add(new Option(c.title, c.name, false, c.name === s.persona));
+  renderCharacters(s);
+  renderAssign();
+  if (document.activeElement !== $("knowledgeText")) $("knowledgeText").value = s.knowledge || "";
+
+  const list = $("voices");
+  list.innerHTML = "";
+  const rows = [{ name: "", text: "Made up by OmniVoice, kept consistent with a fixed seed", seconds: null },
+                ...s.voices];
+  for (const v of rows) {
+    const row = document.createElement("div");
+    row.className = "voice" + (v.name === s.voice ? " active" : "");
+    row.innerHTML = `<input type="radio" name="voice" ${v.name === s.voice ? "checked" : ""}>
+      <div style="min-width:0"><div class="name"></div><div class="text"></div></div>
+      <div class="actions"></div>`;
+    row.querySelector(".name").textContent = v.name ? `${v.name} · ${v.seconds}s` : "Invented voice";
+    row.querySelector(".text").textContent = v.text;
+    row.querySelector(".text").title = v.text;
+    if (v.name) {
+      const play = document.createElement("button");
+      play.textContent = "▶ Clip";
+      play.onclick = (e) => { e.stopPropagation(); new Audio(`/api/voice-clip?name=${v.name}`).play(); };
+      const del = document.createElement("button");
+      del.textContent = "Delete"; del.className = "danger";
+      del.onclick = (e) => { e.stopPropagation(); remove("voice", v.name); };
+      row.querySelector(".actions").append(play, del);
+    }
+    row.onclick = () => update({ voice: v.name });
+    list.append(row);
+  }
+
+  renderHeadCards(s);
+  renderCast(s);
+  renderScenarios(s);
+  renderHome(s);
+  renderScene(s.scene);
+  renderPaused(s.paused);
+  $("conversation").checked = s.conversation;
+  $("webSearch").checked = s.web_search;
+  $("webSearch").disabled = !s.search_key;
+  if (!s.search_key) $("webSearchHint").textContent = "Needs TAVILY_API_KEY in server/.env.";
+  $("maxLines").value = s.max_lines; $("maxLinesVal").textContent = s.max_lines;
+  $("chattiness").value = s.chattiness; $("chattinessVal").textContent = s.chattiness;
+  const avg = (s.blink_min_s + s.blink_max_s) / 2;
+  $("blinkAvg").value = avg; $("blinkAvgVal").textContent = avg + " s";
+  $("blinkMin").value = s.blink_min_s; $("blinkMinVal").textContent = s.blink_min_s + " s";
+  $("blinkMax").value = s.blink_max_s; $("blinkMaxVal").textContent = s.blink_max_s + " s";
+  $("surprise").checked = s.surprise;
+  const tryHead = $("tryHead"), chosen = tryHead.value;
+  tryHead.innerHTML = "";
+  tryHead.add(new Option("All heads", ""));
+  for (const h of s.heads.filter((h) => h.connected)) tryHead.add(new Option(h.name, h.id));
+  tryHead.value = [...tryHead.options].some((o) => o.value === chosen) ? chosen : "";
+  $("togetherBox").hidden = !!tryHead.value;
+
+  $("steps").value = s.voice_steps; $("stepsVal").textContent = s.voice_steps;
+  $("firstSteps").value = s.first_steps; $("firstStepsVal").textContent = firstStepsText(s.first_steps);
+  $("gain").value = s.voice_gain; $("gainVal").textContent = `${s.voice_gain > 0 ? "+" : ""}${s.voice_gain} dB`;
+  renderHeads(s.heads);
+}
+
+// --- A guest's first steps: make a character, get it let on, open the Stage ---
+
+function renderGuestSteps(s) {
+  $("guestEmail").textContent = s.me;
+  $("guestLimit").textContent = s.guest_limit;
+  const mine = s.characters.filter((c) => c.owner === s.me);
+  $("guestMake").querySelector(".done").hidden = !mine.length;
+  $("guestLetOn").classList.toggle("todo", !mine.length);
+  const box = $("guestStage");
+  box.replaceChildren();
+  const staged = mine.filter((c) => c.stage);
+  for (const c of staged) {
+    const line = document.createElement("div");
+    line.textContent = `${c.title}: ` + (!c.face ? "needs a face first" : c.backstage ? "Waiting for an admin" : "On the stage ✓");
+    box.append(line);
+  }
+  if (!staged.length) box.textContent = mine.length ? 'Switch on "On the stage" for one of yours, and an admin lets it on.'
+    : "Once it's made, an admin lets it on.";
+  // Printing is for physical heads: tucked away for a guest, who rarely has one.
+  if (!$("printFold")) {
+    const step = $("printSizeStep"), fold = document.createElement("details");
+    fold.id = "printFold";
+    fold.innerHTML = "<summary>Print it for a physical head (optional)</summary>";
+    step.querySelector(".step-title").hidden = true;
+    fold.append(...[...step.children].filter((el) => !el.classList.contains("step-title")));
+    step.append(fold);
+  }
+}
+
+// --- Google Meet (meet.py): heads joining a call as members of their own ---
+
+const meetPicked = new Set();
+function renderMeet(s) {
+  if (!s.meet) return;
+  const pick = $("meetPick");
+  if (!unchanged(pick, s.characters.map((c) => [c.name, c.title, !!c.face]))) {
+    pick.replaceChildren();
+    for (const c of s.characters) {
+      const label = document.createElement("label");
+      label.className = "switch";
+      label.innerHTML = `<input type="checkbox"> <span></span>`;
+      const box = label.querySelector("input");
+      box.checked = meetPicked.has(c.name);
+      box.onchange = () => (box.checked ? meetPicked.add(c.name) : meetPicked.delete(c.name));
+      label.querySelector("span").textContent = c.title + (c.face ? "" : " (no face)");
+      pick.append(label);
+    }
+  }
+  const list = $("meetList");
+  if (unchanged(list, s.meet)) return;
+  list.replaceChildren();
+  for (const b of s.meet) {
+    const row = document.createElement("div");
+    row.className = "person";
+    row.innerHTML = `<span class="email"></span><span class="tag"></span>`;
+    row.querySelector(".email").textContent = b.title;
+    row.querySelector(".tag").textContent = b.status + (b.detail ? ` · ${b.detail}` : "");
+    if (b.running) {
+      const leave = document.createElement("button");
+      leave.textContent = "Leave";
+      leave.onclick = async () => {
+        try { state.meet = (await api("POST", "/api/meet/leave", { character: b.character })).meet; renderMeet(state); }
+        catch (e) { toast(e.message, true); }
+      };
+      row.append(leave);
+    }
+    list.append(row);
+  }
+}
+$("meetGo").onclick = async () => {
+  try {
+    state.meet = (await api("POST", "/api/meet", { url: $("meetUrl").value, characters: [...meetPicked] })).meet;
+    renderMeet(state);
+    toast("On their way: admit them in Meet");
+  } catch (e) { toast(e.message, true); }
+};
+
+// --- People (people.py): who else may use this page ---
+
+function renderPeople(s) {
+  if (!s.people) return;
+  $("peopleStatus").textContent = !s.people_ready
+    ? "Not set up yet: needs OWNER_EMAIL, CF_ACCESS_TEAM and the app's AUD tag in server/.env (see people.py). " +
+      "Until then, everyone Cloudflare lets in is an admin."
+    : s.people_synced ? "Adding or removing someone here updates Cloudflare's login policy too."
+    : "Cloudflare isn't updated from here (no CLOUDFLARE_API_TOKEN): add these emails to the Access policy by hand.";
+  const list = $("peopleList");
+  list.replaceChildren();
+  for (const p of s.people) {
+    const row = document.createElement("div");
+    row.className = "person" + (p.email === invited ? " invited" : "");
+    row.innerHTML = `<span class="email"></span><span class="tag"></span>`;
+    row.querySelector(".email").textContent = p.email;
+    row.querySelector(".tag").textContent = p.owner ? "owner" : p.role;
+    if (!p.owner) {
+      const del = document.createElement("button");
+      del.textContent = "Remove"; del.className = "danger";
+      del.onclick = async () => {
+        if (!confirm(`Remove ${p.email}? They're logged out now.`)) return;
+        try { Object.assign(state, await api("DELETE", `/api/people?email=${encodeURIComponent(p.email)}`)); renderPeople(state); toast("Removed"); }
+        catch (e) { toast(e.message, true); }
+      };
+      row.append(del);
+    }
+    list.append(row);
+  }
+  $("inviteText").value = `You're invited to make a robot head! Open ${location.origin}/ and log in with ` +
+    `this email address (Cloudflare emails you a one-time code). Then make a character on the Characters tab: ` +
+    `a name, a personality, a voice and a face from a photo, and put it on the stage.`;
+  $("mailInvite").hidden = !invited;
+  if (invited) $("inviteHint").textContent = `${invited} can log in now, but nobody has told them yet: send them this.`;
+}
+let invited = "";  // who was just invited, to send them the message
+$("inviteBtn").onclick = async () => {
+  const email = $("inviteEmail").value.trim().toLowerCase();
+  if (!email) { $("inviteEmail").focus(); return toast("Type their email first", true); }
+  const btn = $("inviteBtn");
+  btn.disabled = true; btn.textContent = "Inviting…";
+  try {
+    Object.assign(state, await api("POST", "/api/people", { email, role: $("inviteRole").value }));
+    invited = email;
+    renderPeople(state);
+    $("inviteEmail").value = "";
+    toast(`${email} can log in now; send them the message below`);
+  } catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; btn.textContent = "Invite"; }
+};
+$("mailInvite").onclick = () => {
+  location.href = `mailto:${encodeURIComponent(invited)}?subject=${encodeURIComponent("You're invited to make a robot head")}` +
+    `&body=${encodeURIComponent($("inviteText").value)}`;
+};
+$("copyInvite").onclick = async () => {
+  try { await navigator.clipboard.writeText($("inviteText").value); toast("Copied"); }
+  catch { $("inviteText").select(); toast("Select and copy it", true); }
+};
+
+function renderPaused(paused) {
+  $("pauseBtn").textContent = paused ? "▶ Resume" : "Pause";
+  $("pauseBtn").classList.toggle("paused", !!paused);
+}
+
+$("stopBtn").onclick = async () => {
+  try { await api("POST", "/api/stop", {}); toast("Stopped"); }
+  catch (e) { toast(e.message, true); }
+};
+$("roomBtn").onclick = async () => {
+  const btn = $("roomBtn");
+  btn.disabled = true;
+  btn.textContent = "Listening… stay quiet";
+  try {
+    const { levels } = await api("POST", "/api/listen-room", {});
+    toast("Speech now starts above: " + Object.entries(levels).map(([n, l]) => `${n} ${l}`).join(", "));
+  } catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; btn.textContent = "Calibrate room"; }
+};
+$("pauseBtn").onclick = async () => {
+  try {
+    const { paused } = await api("POST", "/api/stop", { paused: !state.paused });
+    state.paused = paused;
+    renderPaused(paused);
+    toast(paused ? "Paused: the heads ignore everyone until you resume" : "Resumed");
+  } catch (e) { toast(e.message, true); }
+};
+
+function renderHeads(heads) {
+  const on = heads.filter((h) => h.connected), idle = on.filter((h) => h.idle);
+  $("headStatus").textContent = on.length
+    ? `${on.length} head${on.length > 1 ? "s" : ""} connected${idle.length < on.length ? " · talking" : ""}`
+    : "No head connected";
+  $("headCount").textContent = `${on.length} head${on.length === 1 ? "" : "s"}`;
+  $("headDot").className = "dot" + (on.length ? (idle.length === on.length ? " ok" : " warn") : "");
+  for (const h of heads) {
+    const dot = document.querySelector(`[data-head-dot="${h.id}"]`);
+    if (dot) dot.className = "dot" + (h.connected ? (h.idle ? " ok" : " warn") : "");
+  }
+}
+
+function renderHeadCards(s) {
+  const box = $("heads");
+  box.innerHTML = "";
+  // Virtual heads (the Stage's) come and go on the Show tab.
+  const physical = s.heads.filter((h) => !h.id.startsWith("face-"));
+  if (!physical.length) {
+    box.innerHTML = '<p class="hint" style="margin:0">No heads have connected yet.</p>';
+    return;
+  }
+  for (const h of physical) {
+    const card = document.createElement("div");
+    card.className = "head" + (h.connected ? "" : " offline");
+    card.innerHTML = `
+      <div class="head-top"><span class="dot" data-head-dot="${h.id}"></span>
+        <span class="head-name"></span><span class="head-id"></span></div>
+      <label><span class="field-label">Character</span><select class="character"></select></label>
+      <label class="slider"><span>Volume <b class="volume-val"></b></span>
+        <input type="range" class="volume" min="-24" max="6" step="1"></label>
+      <div class="head-actions"><button class="calibrate">Calibrate</button>
+        <span class="hint calib-summary" style="margin:0;align-self:center"></span></div>
+      <div class="calib" hidden></div>`;
+    card.querySelector(".head-id").textContent = !h.connected ? `${h.id} · offline`
+      : [h.id, h.body && !h.body.legacy && h.body.kind, h.driven && "server-driven"].filter(Boolean).join(" · ");
+    card.querySelector(".head-name").textContent = h.name;
+    const character = card.querySelector(".character");
+    const fallback = s.characters.find((c) => c.name === s.persona);
+    character.add(new Option(`Default (${fallback ? fallback.title : s.persona})`, ""));
+    for (const c of s.characters) character.add(new Option(c.title, c.name));
+    character.add(new Option("New character…", "__new"));
+    character.value = h.own.character || "";
+    character.onchange = () => {
+      if (character.value === "__new") {
+        character.value = h.own.character || "";
+        showTab("characters");
+        openCharacter(null, h.id);
+        return;
+      }
+      const c = s.characters.find((x) => x.name === character.value);
+      assignHead(h, character.value || null, c && c.title);
+    };
+    const volume = card.querySelector(".volume"), volumeVal = card.querySelector(".volume-val");
+    const showVolume = () => (volumeVal.textContent = `${volume.value > 0 ? "+" : ""}${volume.value} dB`);
+    volume.value = h.own.volume || 0;
+    showVolume();
+    volume.oninput = showVolume;
+    volume.onchange = () => updateHead(h.id, { volume: +volume.value });
+
+    // A head whose body lists nothing to calibrate gets no Calibrate button.
+    const fields = h.calibration ? h.calibration.fields : [];
+    const oldFirmware = h.connected && !h.calibration && (!h.body || h.body.legacy);
+    card.querySelector(".head-actions").hidden = h.connected && !fields.length && !oldFirmware;
+    card.querySelector(".calib-summary").textContent = !h.connected ? "" :
+      oldFirmware ? "Flash new firmware to calibrate" :
+      h.calibration.saved ? "Calibrated: " + calibSummary(fields)
+                          : "Not calibrated yet (using defaults)";
+    const calBtn = card.querySelector(".calibrate");
+    calBtn.disabled = !h.connected || !fields.length;
+    calBtn.onclick = () => { calibrating = calibrating === h.id ? null : h.id; renderHeadCards(state); };
+    if (calibrating === h.id && h.connected && fields.length) {
+      calBtn.textContent = "Close calibration";
+      renderCalibration(card.querySelector(".calib"), h);
+    }
+    box.append(card);
+  }
+  renderHeads(s.heads);
+}
+
+// A head taking on another character forgets what it was saying: it picks
+// up the new character's memory, if it has one (Room.recast).
+async function assignHead(h, character, title) {
+  try {
+    render(await api("POST", "/api/head", { id: h.id, character }));
+    toast(`${title || "The default character"} has taken over ${h.name}'s head`);
+  } catch (e) { toast(e.message, true); render(state); }
+}
+
+async function updateHead(id, changes) {
+  try { render(await api("POST", "/api/head", { id, ...changes })); toast("Saved"); }
+  catch (e) { toast(e.message, true); render(state); }
+}
+
+$("conversation").onchange = (e) => update({ conversation: e.target.checked });
+$("webSearch").onchange = (e) => update({ web_search: e.target.checked });
+$("maxLines").oninput = (e) => ($("maxLinesVal").textContent = e.target.value);
+$("maxLines").onchange = (e) => update({ max_lines: +e.target.value });
+$("chattiness").oninput = (e) => ($("chattinessVal").textContent = e.target.value);
+$("chattiness").onchange = (e) => update({ chattiness: +e.target.value });
+for (const [id, other] of [["blinkMin", "blinkMax"], ["blinkMax", "blinkMin"]]) {
+  $(id).oninput = (e) => ($(id + "Val").textContent = e.target.value + " s");
+  // Keep min <= max: dragging one past the other takes it along.
+  $(id).onchange = (e) => {
+    const v = +e.target.value, o = +$(other).value;
+    const lo = id === "blinkMin" ? v : Math.min(v, o), hi = id === "blinkMin" ? Math.max(v, o) : v;
+    update({ blink_min_s: lo, blink_max_s: hi });
+  };
+}
+// One dial for roughly how often: blinks land at random from 60% to 140% of it.
+const blinkRange = (avg) => [Math.max(1, Math.round(avg * 1.2) / 2), Math.round(avg * 2.8) / 2];
+$("blinkAvg").oninput = (e) => {
+  const [lo, hi] = blinkRange(+e.target.value);
+  $("blinkAvgVal").textContent = e.target.value + " s";
+  $("blinkMin").value = lo; $("blinkMinVal").textContent = lo + " s";
+  $("blinkMax").value = hi; $("blinkMaxVal").textContent = hi + " s";
+};
+$("blinkAvg").onchange = (e) => {
+  const [lo, hi] = blinkRange(+e.target.value);
+  update({ blink_min_s: lo, blink_max_s: hi });
+};
+$("surprise").onchange = (e) => update({ surprise: e.target.checked });
+function renderScene(scene) {
+  const box = $("sceneStatus");
+  $("sceneControls").hidden = !scene || scene.planning;
+  if (!scene) { box.textContent = ""; return; }
+  if (scene.planning) { box.textContent = "Casting and planning the scene…"; return; }
+  box.textContent = "";
+  const title = document.createElement("div");
+  title.innerHTML = "<b></b> · beat <span></span>";
+  title.querySelector("b").textContent = scene.title;
+  title.querySelector("span").textContent = `${scene.beat} of ${scene.beats}`;
+  const cast = document.createElement("div");
+  cast.textContent = Object.entries(scene.roles).map(([head, r]) => `${head} as ${r.character}`).join(" · ");
+  box.append(title, cast);
+}
+
+// --- Show: who's on ---
+
+function castCard(title, img, meta, cls) {
+  const card = document.createElement("button");
+  card.className = "char-card " + cls;
+  card.innerHTML = `<div class="pic"></div><div class="title"></div><div class="meta"></div>`;
+  const pic = card.querySelector(".pic");
+  if (img) {
+    const el = document.createElement("img");
+    el.src = img;
+    el.alt = "";
+    pic.append(el);
+  } else {
+    pic.textContent = title.slice(0, 1).toUpperCase();
+  }
+  card.querySelector(".title").textContent = title;
+  card.querySelector(".meta").textContent = meta;
+  return card;
+}
+
+function renderCast(s) {
+  if (s.role === "guest") return;
+  const box = $("castList");
+  box.innerHTML = "";
+  const byName = Object.fromEntries(s.characters.map((c) => [c.name, c]));
+  const live = Object.fromEntries(s.heads.map((h) => [h.id, h]));
+  // Physical heads: on while connected, playing the character picked on the Heads tab.
+  const physical = s.heads.filter((h) => !h.id.startsWith("face-"));
+  for (const h of physical.filter((h) => h.connected)) {
+    const c = byName[h.character];
+    const card = castCard(h.name, c && c.face ? charImage(c) : "", "physical head · in the room", "fixed on");
+    card.title = "Pick its character on the Heads tab";
+    box.append(card);
+  }
+  const faced = s.characters.filter((c) => c.face);
+  for (const c of faced) {
+    const on = c.stage && !c.backstage;
+    const meta = on ? "on" : c.backstage ? "backstage · waiting for you" : "backstage";
+    const card = castCard(c.title, charImage(c), meta, (on ? "on" : "off") + (c.backstage ? " waiting" : ""));
+    if (c.owner) card.title = `Made by ${c.owner}`;
+    card.onclick = async () => {
+      if (c.backstage && !confirm(`Let ${c.title}${c.owner ? ` (made by ${c.owner})` : ""} on the stage?`)) return;
+      const body = { name: c.name, stage: !on };
+      if (c.backstage) Object.assign(body, { stage: true, backstage: false });
+      card.disabled = true;
+      try {
+        render(await api("POST", "/api/character", body));
+        toast(body.stage ? `${c.title} is on` : `${c.title} went backstage`);
+      } catch (e) { toast(e.message, true); card.disabled = false; }
+    };
+    box.append(card);
+  }
+  const faceless = s.characters.length - faced.length, offline = physical.filter((h) => !h.connected).length;
+  $("castHint").textContent = [
+    offline ? `${offline} physical head${offline > 1 ? "s" : ""} offline (see the Heads tab).` : "",
+    faceless ? `${faceless} character${faceless > 1 ? "s" : ""} without a face can't go on stage: give them one on the Characters tab.` : "",
+  ].filter(Boolean).join(" ");
+  if (!box.children.length) box.innerHTML = `<p class="hint">No heads or faces yet: connect a head, or give a character a face on the Characters tab.</p>`;
+
+  // A Stage window has the characters on stage connected; with none open, they can't join.
+  const onStage = faced.filter((c) => c.stage && !c.backstage);
+  const joined = onStage.filter((c) => live[c.device_id]?.connected);
+  $("noStage").hidden = !onStage.length || joined.length > 0;
+  // Who a scene would cast: everyone on and able to speak.
+  const cast = [...physical.filter((h) => h.connected).map((h) => h.name), ...joined.map((c) => c.title)];
+  $("sceneCast").textContent = cast.length ? `Cast: ${cast.join(", ")}` : "Nobody's on yet: bring someone on above.";
+  $("startScene").disabled = !cast.length;
+}
+
+// --- Scenarios (scenarios.py): named setups of the room, switched between ---
+
+// A button per scenario, the one that's on lit; the others switch to it. With
+// `deletable`, each one that's off has a × to delete it.
+function scenarioButtons(s, deletable) {
+  return s.scenarios.scenarios.map((sc) => {
+    const item = document.createElement("span");
+    item.className = "scenario";
+    const pick = document.createElement("button");
+    pick.className = "pick" + (sc.name === s.scenarios.active ? " primary" : "");
+    pick.textContent = sc.title;
+    pick.title = sc.name === s.scenarios.active ? "On now" : `Switch to ${sc.title}`;
+    pick.onclick = () => switchScenario(sc);
+    item.append(pick);
+    if (deletable && sc.name !== s.scenarios.active) {
+      const del = document.createElement("button");
+      del.className = "del";
+      del.textContent = "×";
+      del.title = `Delete ${sc.title}`;
+      del.onclick = async () => {
+        if (!confirm(`Delete the scenario ${sc.title}? What's on now stays as it is.`)) return;
+        try { render(await api("DELETE", `/api/scenario?name=${encodeURIComponent(sc.name)}`)); toast("Deleted"); }
+        catch (e) { toast(e.message, true); }
+      };
+      item.append(del);
+    }
+    return item;
+  });
+}
+
+async function switchScenario(sc) {
+  if (sc.name === state.scenarios.active) return;
+  if (!confirm(`Switch to ${sc.title}? Whatever's being said stops, and who's on, the settings and the ` +
+               "knowledge change to how it was left.")) return;
+  try { render(await api("POST", "/api/scenario/switch", { name: sc.name })); toast(`Now: ${sc.title}`); }
+  catch (e) { toast(e.message, true); }
+}
+
+function renderScenarios(s) {
+  if (!s.scenarios) return;
+  $("scenarioList").replaceChildren(...scenarioButtons(s, true));
+  const active = s.scenarios.scenarios.find((sc) => sc.name === s.scenarios.active);
+  $("scenarioEdit").hidden = !active;
+  if (active) {
+    // Not while they're typing in it.
+    if (document.activeElement !== $("scenarioTitle")) $("scenarioTitle").value = active.title;
+    if (document.activeElement !== $("scenarioPrompt")) $("scenarioPrompt").value = active.prompt;
+  }
+  $("newScenario").placeholder = active ? "Another one, e.g. Home" : "Name what's on now, e.g. Work demo";
+}
+
+$("saveScenario").onclick = async () => {
+  try {
+    render(await api("POST", "/api/scenario", { name: state.scenarios.active, title: $("scenarioTitle").value,
+                                                prompt: $("scenarioPrompt").value }));
+    toast("Scenario saved");
+  } catch (e) { toast(e.message, true); }
+};
+$("addScenario").onclick = async () => {
+  const title = $("newScenario").value.trim();
+  if (!title) { $("newScenario").focus(); return toast("Name it first", true); }
+  try {
+    render(await api("POST", "/api/scenario", { title }));
+    $("newScenario").value = "";
+    toast(`${title} saved: it's on now`);
+    $("scenarioPrompt").focus();
+  } catch (e) { toast(e.message, true); }
+};
+$("newScenario").onkeydown = (e) => { if (e.key === "Enter") $("addScenario").click(); };
+
+// --- Home: what's happening, ways to start, and what's not set up ---
+
+let ordersDirty = false;  // instructions typed but not saved: the page's refreshes leave them be
+
+function renderHome(s) {
+  if (s.role === "guest") return;
+  renderBoard(s.board || []);
+  $("clearOrders").hidden = !s.instructions;
+  if (document.activeElement !== $("ordersText") && !ordersDirty) {
+    $("ordersText").value = s.instructions || "";
+    $("ordersWhen").value = String(s.nudge_quiet_s || 0);
+  }
+  $("ordersNow").textContent = s.instructions
+    ? (s.nudge_quiet_s ? `In every prompt; a nudge after ${s.nudge_quiet_s / 60} quiet min` +
+       (s.nudges ? ` (nudged ${s.nudges} time${s.nudges > 1 ? "s" : ""} so far)` : "") : "In every prompt") : "";
+  const box = $("now");
+  if (unchanged(box, [s.heads.filter((h) => h.connected).map((h) => [h.id, h.name, h.idle]), s.scene, s.meet,
+                      s.paused, s.scenarios, s.characters.map((c) => !!c.face), s.people_ready, s.search_key,
+                      s.health])) return;
+  box.replaceChildren();
+  const row = (...parts) => {
+    const r = document.createElement("div");
+    r.className = "now-row";
+    r.append(...parts);
+    box.append(r);
+    return r;
+  };
+  const pill = (h) => {
+    const p = document.createElement("span");
+    p.className = "pill";
+    p.innerHTML = `<span class="dot ${h.idle ? "ok" : "warn"}"></span><span></span>`;
+    p.lastChild.textContent = h.name;
+    return p;
+  };
+  if (s.scenarios && s.scenarios.scenarios.length) row("Scenario:", ...scenarioButtons(s, false));
+  const quiet = box.children.length;
+  const on = s.heads.filter((h) => h.connected);
+  const physical = on.filter((h) => !h.id.startsWith("face-")), virtual = on.filter((h) => h.id.startsWith("face-"));
+  if (physical.length) row("Heads connected:", ...physical.map(pill));
+  if (virtual.length) row("A Stage window is open:", ...virtual.map(pill));
+  if (s.scene && s.scene.planning) row("Casting and planning a scene…");
+  else if (s.scene) {
+    const title = document.createElement("b");
+    title.textContent = s.scene.title;
+    const end = document.createElement("button");
+    end.textContent = "End scene";
+    end.onclick = $("endScene").onclick;
+    row("Scene:", title, `· beat ${s.scene.beat} of ${s.scene.beats}`, end);
+  }
+  const calls = (s.meet || []).filter((b) => b.running);
+  if (calls.length) row(`In a Meet: ${calls.map((b) => b.title).join(", ")}`);
+  if (s.paused) row("Paused: the heads ignore everyone until you resume.");
+  if (box.children.length === quiet) row("Nothing's running. Start something below.").classList.add("hint");
+
+  const items = [
+    [s.characters.some((c) => c.face), "A character with a face",
+     "Give one a face from a photo, so it can go on the Stage or into a Meet.", "characters"],
+    [s.people_ready, "People is set up", "Who may log in, and guests making their own characters.", "people"],
+    [s.search_key, "Web search", "Add TAVILY_API_KEY to server/.env.", ""],
+    [!s.health || s.health.cohere.ok, "Cohere is working",
+     s.health ? s.health.cohere.note + ": the log has the details." : "", "server"],
+  ];
+  const list = $("setup");
+  list.replaceChildren();
+  for (const [ok, title, help, tab] of items) {
+    const li = document.createElement("li");
+    li.className = ok ? "ok" : "";
+    li.innerHTML = `<span class="mark">${ok ? "✓" : "✗"}</span><span></span>`;
+    li.lastChild.textContent = title;
+    if (!ok) {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = help + " ";
+      if (tab) {
+        const a = document.createElement("a");
+        a.href = "#" + tab;
+        a.textContent = tab[0].toUpperCase() + tab.slice(1) + " tab";
+        p.append(a);
+      }
+      li.append(p);
+    }
+    list.append(li);
+  }
+  $("setupSec").hidden = items.every(([ok]) => ok);
+}
+
+// The Show tab has the inputs; these just take you there.
+for (const b of document.querySelectorAll(".starts [data-go]")) {
+  b.onclick = () => {
+    showTab("show");
+    $(b.dataset.go).scrollIntoView({ block: "center" });
+    $(b.dataset.go).focus({ preventScroll: true });
+  };
+}
+
+$("startScene").onclick = async () => {
+  try {
+    await api("POST", "/api/scene", { request: $("sceneRequest").value });
+    toast("Places, everyone");
+    renderScene({ planning: true });
+  } catch (e) { toast(e.message, true); }
+};
+$("endScene").onclick = async () => {
+  try { await api("POST", "/api/scene/end", {}); toast("Curtain"); }
+  catch (e) { toast(e.message, true); }
+};
+
+// A phone photo is several MB; the heads need ~1600px. Anything the browser
+// can't draw (a PDF, or HEIC outside Safari) goes as it is.
+async function shrinkPhoto(file) {
+  if (!file.type.startsWith("image/")) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return (await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85))) || file;
+  } catch { return file; }
+}
+
+async function showThem(body, what) {
+  $("shareStatus").textContent = `Showing them ${what}…`;
+  try {
+    const res = await api("POST", "/api/share", body);
+    $("shareStatus").textContent = `They're looking at ${res.label}.`;
+  } catch (e) {
+    $("shareStatus").textContent = "";
+    toast(e.message, true);
+  }
+}
+
+for (const id of ["shareCamera", "shareFile"]) {
+  $(id).onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const blob = await shrinkPhoto(file);
+    const name = blob === file ? file.name : file.name.replace(/\.\w+$/, "") + ".jpg";
+    await showThem({ name, data: await toBase64(blob) }, file.type.startsWith("image/") ? "the photo" : file.name);
+  };
+}
+$("shareLink").onclick = () => {
+  const url = $("shareUrl").value.trim();
+  if (!url) return toast("paste a link first", true);
+  showThem({ url }, "the link").then(() => ($("shareUrl").value = ""));
+};
+$("shareUrl").onkeydown = (e) => { if (e.key === "Enter") $("shareLink").click(); };
+
+// "...when quiet for 2 minutes" in the instructions picks the timing.
+const WHEN_QUIET = /\b(?:when|whenever|if|after)\b[^.]*?\b(?:inactive|idle|quiet|silent|nobody|no one|nothing)\b[^.]*?\b(\d+|one|two|five|ten)\s*(?:min|minutes?)\b/i;
+$("ordersText").oninput = () => {
+  ordersDirty = true;
+  const m = $("ordersText").value.match(WHEN_QUIET);
+  if (!m) return;
+  const n = { one: 1, two: 2, five: 5, ten: 10 }[m[1].toLowerCase()] || Number(m[1]);
+  const pick = [...$("ordersWhen").options].find((o) => Number(o.value) === n * 60);
+  if (pick) $("ordersWhen").value = pick.value;
+};
+$("ordersWhen").onchange = () => (ordersDirty = true);
+async function saveOrders(text, nudge_quiet_s) {
+  try {
+    render(await api("POST", "/api/instructions", { text, nudge_quiet_s }));
+    ordersDirty = false;
+    renderHome(state);
+    toast(text ? "Every head has its instructions" : "Instructions cleared");
+  } catch (e) { toast(e.message, true); }
+}
+$("giveOrders").onclick = () => saveOrders($("ordersText").value.trim(), Number($("ordersWhen").value));
+$("clearOrders").onclick = () => {
+  $("ordersText").value = "";
+  saveOrders("", 0);
+};
+
+// --- All together ---
+
+async function sayTogether(text, button) {
+  if (!text.trim()) return;
+  if (button) button.disabled = true;
+  try {
+    const { heads } = await api("POST", "/api/say", { text, together: true });
+    toast(heads ? `${heads} head${heads > 1 ? "s" : ""}: ${text}` : "No heads connected", !heads);
+  } catch (e) { toast(e.message, true); }
+  if (button) button.disabled = false;
+}
+function renderBoard(lines) {
+  if (unchanged($("board"), lines)) return;
+  $("board").replaceChildren(...lines.map((line) => {
+    const b = document.createElement("button");
+    b.textContent = line;
+    b.onclick = () => sayTogether(line, b);
+    return b;
+  }));
+}
+$("boardSay").onclick = () => sayTogether($("boardText").value, $("boardSay"));
+$("boardText").onkeydown = (e) => { if (e.key === "Enter") $("boardSay").click(); };
+
+$("startConvo").onclick = async () => {
+  try {
+    await api("POST", "/api/converse", { topic: $("topic").value });
+    toast("They're off");
+  } catch (e) { toast(e.message, true); }
+};
+
+async function update(changes) {
+  try { render(await api("POST", "/api/settings", changes)); toast("Saved"); }
+  catch (e) { toast(e.message, true); render(state); }
+}
+
+async function remove(kind, name) {
+  if (!confirm(`Delete the ${kind} "${name}"?`)) return;
+  try { render(await api("DELETE", `/api/${kind}?name=${encodeURIComponent(name)}`)); toast("Deleted"); }
+  catch (e) { toast(e.message, true); }
+}
+
+$("persona").onchange = (e) => update({ persona: e.target.value });
+
+$("saveKnowledge").onclick = async () => {
+  try {
+    render(await api("POST", "/api/knowledge", { text: $("knowledgeText").value }));
+    toast("Shared knowledge saved");
+  } catch (e) { toast(e.message, true); }
+};
+
+const firstStepsText = (v) => (+v ? `${v} steps` : "same as the rest");
+$("firstSteps").oninput = (e) => ($("firstStepsVal").textContent = firstStepsText(e.target.value));
+// 2 isn't a setting (4 is the least); the slider's steps of 2 take it to 4.
+$("firstSteps").onchange = (e) => update({ first_steps: +e.target.value === 2 ? 4 : +e.target.value });
+$("steps").oninput = (e) => ($("stepsVal").textContent = e.target.value);
+$("steps").onchange = (e) => update({ voice_steps: +e.target.value });
+$("gain").oninput = (e) => ($("gainVal").textContent = `${e.target.value > 0 ? "+" : ""}${e.target.value} dB`);
+$("gain").onchange = (e) => update({ voice_gain: +e.target.value });
+
+// --- Calibrating a head ---
+
+// The head lists its own settings (calibration.fields: key, label, part, unit,
+// min, max, value), grouped here by the part they belong to.
+const PART_TITLES = { jaw: "Mouth", eyes: "Eyes" };
+const partTitle = (part) => PART_TITLES[part] || (part ? part[0].toUpperCase() + part.slice(1) : "Other");
+const calibSummary = (fields) => [...new Set(fields.map((f) => f.part))].map((part) =>
+  `${partTitle(part).toLowerCase()} ` + fields.filter((f) => f.part === part)
+    .map((f) => `${f.label.toLowerCase()} ${f.value}${f.unit}`).join(", ")).join("; ");
+let calibrating = null;   // device ID whose panel is open
+const calibDraft = {};    // device ID -> slider values not saved yet
+
+// Shows a setting on the head, at most every 60ms while a slider is dragged
+// (the last value always gets through).
+const previewQueue = {};
+function previewSetting(id, key, value) {
+  const q = previewQueue[id + key] || (previewQueue[id + key] = { busy: false, next: null });
+  q.next = value;
+  if (q.busy) return;
+  const send = async () => {
+    if (q.next === null) { q.busy = false; return; }
+    q.busy = true;
+    const v = q.next; q.next = null;
+    try { await api("POST", "/api/head/preview", { id, key, value: v }); }
+    catch (e) { toast(e.message, true); }
+    setTimeout(send, 60);
+  };
+  send();
+}
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function renderCalibration(box, h) {
+  const fields = h.calibration.fields;
+  // The backup only helps if it's for these settings (not from other firmware).
+  const backup = h.calibration_backup && fields.every((f) => f.key in h.calibration_backup)
+    ? h.calibration_backup : null;
+  const start = h.calibration.saved || !backup ? Object.fromEntries(fields.map((f) => [f.key, f.value])) : backup;
+  const draft = calibDraft[h.id] || (calibDraft[h.id] = { ...start });
+  box.hidden = false;
+  box.innerHTML = "";
+  let group = null;
+  for (const f of fields) {
+    if (f.part !== group) {
+      group = f.part;
+      const title = document.createElement("h3");
+      title.textContent = partTitle(group);
+      box.append(title);
+    }
+    const row = document.createElement("label");
+    row.className = "calib-row";
+    row.innerHTML = `<span></span><input type="range" step="1"><span></span>`;
+    row.firstElementChild.textContent = f.label;
+    const slider = row.querySelector("input"), value = row.lastElementChild;
+    slider.min = f.min; slider.max = f.max;
+    slider.value = draft[f.key]; value.textContent = `${draft[f.key]}${f.unit}`;
+    slider.oninput = () => {
+      draft[f.key] = +slider.value; value.textContent = `${slider.value}${f.unit}`;
+      previewSetting(h.id, f.key, +slider.value);
+    };
+    // Touching a slider shows that setting on the head.
+    slider.onpointerdown = slider.onfocus = () => previewSetting(h.id, f.key, +slider.value);
+    box.append(row);
+  }
+
+  // Run-throughs of the servo positions, for heads that have them.
+  const tests = document.createElement("div");
+  tests.className = "row";
+  const test = (label, steps) => {
+    if (!steps.every(([key]) => key in draft)) return;
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = async () => {
+      b.disabled = true;
+      for (const [key, ms] of steps) { previewSetting(h.id, key, draft[key]); await pause(ms); }
+      b.disabled = false;
+    };
+    tests.append(b);
+  };
+  test("Test talking", [["jaw_open", 250], ["jaw_closed", 250], ["jaw_open", 250],
+                        ["jaw_closed", 250], ["jaw_open", 250], ["jaw_closed", 0]]);
+  test("Test blink", [["eyes_open", 600], ["eyes_blink", 250], ["eyes_open", 0]]);
+  test("Test surprise", [["eyes_open", 600], ["eyes_surprised", 1500], ["eyes_open", 0]]);
+  if (tests.childElementCount) box.append(tests);
+
+  const actions = document.createElement("div");
+  actions.className = "row";
+  const save = document.createElement("button");
+  save.className = "primary"; save.textContent = "Save to head";
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      const { calibration } = await api("POST", "/api/head/save", { id: h.id, ...draft });
+      delete calibDraft[h.id];
+      toast(`Saved on ${h.name}`);
+      h.calibration = calibration;
+      render(await api("GET", "/api/state"));
+    } catch (e) { toast(e.message, true); }
+    save.disabled = false;
+  };
+  actions.append(save);
+  if (backup && !h.calibration.saved) {
+    const restore = document.createElement("button");
+    restore.textContent = "Load the server's backup";
+    restore.onclick = () => { calibDraft[h.id] = { ...backup }; renderHeadCards(state); };
+    actions.append(restore);
+  }
+  const done = document.createElement("button");
+  done.textContent = "Done";
+  done.onclick = async () => {
+    calibrating = null;
+    delete calibDraft[h.id];
+    try { await api("POST", "/api/head/done", { id: h.id }); } catch {}
+    renderHeadCards(state);
+  };
+  actions.append(done);
+  box.append(actions);
+
+  const hint = document.createElement("p");
+  hint.className = "hint";
+  hint.textContent = "Drag a slider and watch the head; it moves live. Blinking and expressions pause " +
+    "while you calibrate (for a minute after the last move). Nothing changes on the head until you save.";
+  box.append(hint);
+}
+
+// --- Cloning a voice ---
+
+const SCRIPTS = [
+  "The quick brown fox jumps over the lazy dog, then naps in the warm afternoon sun.",
+  "I'd like a large pizza with mushrooms, extra cheese, and absolutely no pineapple, please.",
+  "Robots are great listeners, but they still can't tell whether I'm joking or not.",
+  "On a clear day you can see the whole city from the top of the tower downtown.",
+  "Please remember to water the plants, feed the cat, and lock the back door tonight.",
+];
+const MAX_RECORD_S = 15;
+let recorded = null;   // Blob of the clip to clone
+let scriptIndex = Math.floor(Math.random() * SCRIPTS.length);
+let clonedName = "";
+
+function showScript() { $("script").textContent = SCRIPTS[scriptIndex % SCRIPTS.length]; }
+showScript();
+$("nextScript").onclick = () => { scriptIndex++; showScript(); };
+
+function setClip(blob, label) {
+  recorded = blob;
+  $("review").src = URL.createObjectURL(blob);
+  $("review").hidden = false;
+  $("recordState").textContent = label;
+  $("saveVoice").disabled = false;
+  $("useStep").hidden = true;
+}
+
+if (!window.isSecureContext || !navigator.mediaDevices) {
+  $("recordBtn").disabled = $("faceRecord").disabled = true;
+  const note = $("insecure");
+  note.hidden = false;
+  note.innerHTML = "Browsers only allow the microphone on secure pages. ";
+  if (state && state.https_url) {
+    note.innerHTML += `Open <a href="${state.https_url}">${state.https_url}</a> to record here ` +
+      "(tap past the certificate warning once), or upload a recording below.";
+  } else {
+    note.innerHTML += "Open this page as http://localhost:8080 on the server's computer, or upload a recording.";
+  }
+}
+
+// Records a clip to clone on `ui.btn` clicks (start, then stop), with a level
+// meter in `ui.bar` and the time in `ui.label`; hands it to done(blob, label).
+function clipRecorder(ui, done) {
+  let recorder = null;
+  ui.btn.onclick = async () => {
+    if (recorder) { recorder.stop(); return; }
+    let stream;
+    try {
+      // Auto gain so a quiet phone mic still gives a usable level (the server
+      // normalises the clip too); no echo cancellation, which colours the voice.
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, autoGainControl: true, noiseSuppression: true } });
+    } catch (e) { return toast("Couldn't use the microphone: " + e.message, true); }
+
+    const ctx = new AudioContext();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    const chunks = [];
+    const started = Date.now();
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+
+    const tick = setInterval(() => {
+      const secs = (Date.now() - started) / 1000;
+      analyser.getFloatTimeDomainData(samples);
+      const peak = samples.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      // Decibel scale, -50dB to 0dB, so normal speech fills most of the bar.
+      const db = 20 * Math.log10(Math.max(peak, 1e-5));
+      ui.bar.style.width = `${Math.max(0, Math.min(100, (db + 50) * 2))}%`;
+      ui.bar.style.background = peak > 0.95 ? "var(--danger)" : db < -35 ? "var(--warn)" : "var(--ok)";
+      ui.label.textContent = `● ${secs.toFixed(1)}s`;
+      if (secs >= MAX_RECORD_S && recorder) recorder.stop();
+    }, 50);
+
+    recorder.onstop = () => {
+      clearInterval(tick);
+      stream.getTracks().forEach((t) => t.stop());
+      ctx.close();
+      ui.bar.style.width = "0";
+      ui.btn.textContent = "● Record again";
+      ui.btn.classList.remove("recording");
+      const secs = (Date.now() - started) / 1000;
+      recorder = null;
+      if (secs < 3) {
+        ui.label.textContent = "";
+        return toast("That was under 3 seconds; read the whole line", true);
+      }
+      done(new Blob(chunks, { type: chunks[0]?.type || "audio/webm" }),
+           `Recorded ${secs.toFixed(1)}s — have a listen`);
+    };
+    recorder.start();
+    ui.btn.textContent = "■ Stop";
+    ui.btn.classList.add("recording");
+  };
+}
+
+clipRecorder({ btn: $("recordBtn"), bar: $("meterBar"), label: $("recordState") }, setClip);
+
+$("voiceFile").onchange = () => {
+  const file = $("voiceFile").files[0];
+  if (file) setClip(file, file.name);
+};
+
+function toBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result.split(",")[1]);
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+
+$("saveVoice").onclick = async () => {
+  const name = $("voiceName").value.trim().toLowerCase().replace(/\s+/g, "-");
+  if (!name) { $("voiceName").focus(); return toast("Give the voice a name first", true); }
+  if (!recorded) return toast("Record or upload a clip first", true);
+  const btn = $("saveVoice");
+  btn.disabled = true; $("cloneState").textContent = "Cloning…";
+  try {
+    // Blank text: the server transcribes the clip itself, so ad-libs are fine.
+    const s = await api("POST", "/api/voice", { name, text: "", audio: await toBase64(recorded) });
+    render(s);
+    const v = s.voices.find((v) => v.name === name);
+    clonedName = name;
+    $("cloneState").textContent = `Done. Heard: “${v.text}”`;
+    const use = $("useHead");
+    use.innerHTML = "";
+    for (const c of s.characters) use.add(new Option(c.title + (c.voice ? ` (now ${c.voice})` : ""), c.name));
+    use.add(new Option("Default voice (characters without their own)", "__default"));
+    $("useStep").hidden = false;
+  } catch (e) { $("cloneState").textContent = ""; toast(e.message, true); }
+  btn.disabled = false;
+};
+
+$("useVoice").onclick = async () => {
+  const name = $("useHead").value;
+  if (name === "__default") return update({ voice: clonedName });
+  try {
+    render(await api("POST", "/api/character", { name, voice: clonedName }));
+    toast("Voice given");
+  } catch (e) { toast(e.message, true); }
+};
+
+$("helloVoice").onclick = async () => {
+  const text = "Hello! This is my new voice. What do you think?";
+  try { new Audio(URL.createObjectURL(await api("POST", "/api/preview", { text, voice: clonedName }))).play(); }
+  catch (e) { toast(e.message, true); }
+};
+
+// --- Try it ---
+
+async function tryLine(where) {
+  const text = $("tryText").value, head = $("tryHead").value;
+  $("tryState").textContent = "Generating…";
+  $("playHere").disabled = $("sayOnHead").disabled = true;
+  try {
+    if (where === "here") {
+      const audio = new Audio(URL.createObjectURL(await api("POST", "/api/preview", { text, head })));
+      audio.play();
+      $("tryState").textContent = "";
+    } else {
+      const together = !head && $("together").checked;
+      const { heads } = await api("POST", "/api/say", { text, head, together });
+      $("tryState").textContent = `Sent to ${heads} head${heads > 1 ? "s" : ""}`;
+    }
+  } catch (e) { $("tryState").textContent = ""; toast(e.message, true); }
+  $("playHere").disabled = $("sayOnHead").disabled = false;
+}
+$("playHere").onclick = () => tryLine("here");
+$("sayOnHead").onclick = () => tryLine("head");
+$("tryHead").onchange = () => ($("togetherBox").hidden = !!$("tryHead").value);
+
+// --- Print a new head ---
+
+const printing = {
+  src: "",          // data URL of the uploaded face
+  img: null,        // its <img>
+  bounds: null,     // [x0, y0, x1, y1] of the head, in image pixels
+  cx: 0, cy: 0,     // centre of the eye window, in image pixels
+  frames: {},       // expression -> data URL
+  framesWindow: "", // the window the frames were made for
+  busy: {},         // expression -> true while generating
+};
+const EYE_FRAMES = [
+  { key: "surprised", label: "Spare (surprised)", copy: true },
+  { key: "surprised", label: "Surprised" },
+  { key: "open", label: "Open (rest)" },
+  { key: "closed", label: "Closed (blink)" },
+];
+
+function loadPref(key, fallback) {
+  try { return localStorage.getItem("print." + key) ?? fallback; } catch { return fallback; }
+}
+function savePref(key, value) {
+  try { localStorage.setItem("print." + key, value); } catch {}
+}
+$("tubeMm").value = loadPref("tubeMm", "42");
+$("headScale").value = loadPref("headScale85", "85");
+$("paper").value = loadPref("paper", "letter");
+$("winWidth").value = 100;
+$("winHeight").value = 36;
+$("printFit").value = loadPref("fit", "plate");
+
+// The face plate, in mm (as headprint.py's PLATE_*): its eye hole, centred
+// across, and the notch in its bottom edge where the jaw drops.
+const PLATE = { w: 134, h: 175, winW: 85.4, winH: 25.4, winBottom: 85.2, jawW: 73, jawH: 28 };
+const onPlate = () => $("printFit").value === "plate";
+
+// On the plate the eye window is the hole's shape, the head size follows from
+// it, and the jaw is the notch.
+function renderFit() {
+  $("winHeight").disabled = onPlate();
+  $("headScaleRow").hidden = onPlate();
+  for (const id of ["mouthY", "jawW"]) $(id).closest("label").hidden = onPlate();
+  $("fitRow").hidden = !onPlate();
+}
+renderFit();
+
+// Where the plate is on the photo: its top-left corner, and mm per pixel.
+function plateBox() {
+  const [x0, y0] = eyeWindow(), mm = printMmPerPx();
+  return { left: x0 - (PLATE.w - PLATE.winW) / 2 / mm, top: y0 - (PLATE.h - PLATE.winBottom - PLATE.winH) / mm, mm };
+}
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("couldn't read that image"));
+    img.src = src;
+  });
+}
+
+// Box around everything that isn't (near) white, matching the server's.
+function headBounds(img) {
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0);
+  const px = g.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      const i = (y * c.width + x) * 4;
+      if (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] < 235) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < x0) throw new Error("that image is blank");
+  return [x0, y0, x1 + 1, y1 + 1];
+}
+
+function eyeWindow() {
+  const [bx0, , bx1] = printing.bounds;
+  const w = (bx1 - bx0) * $("winWidth").value / 100;
+  const h = w * (onPlate() ? PLATE.winH / PLATE.winW : $("winHeight").value / 100);
+  // Clamped to the photo, as the server does.
+  const { naturalWidth: iw, naturalHeight: ih } = printing.img;
+  return [Math.max(0, printing.cx - w / 2), Math.max(0, printing.cy - h / 2),
+          Math.min(iw, printing.cx + w / 2), Math.min(ih, printing.cy + h / 2)].map(Math.round);
+}
+
+function drawPrintCanvas() {
+  if (!printing.img) return;
+  const img = printing.img, c = $("printCanvas");
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0);
+  const [x0, y0, x1, y1] = eyeWindow();
+  g.fillStyle = "rgba(0,0,0,0.35)";
+  g.fillRect(0, 0, c.width, y0); g.fillRect(0, y1, c.width, c.height - y1);
+  g.fillRect(0, y0, x0, y1 - y0); g.fillRect(x1, y0, c.width - x1, y1 - y0);
+  g.strokeStyle = "#2f6fdb"; g.lineWidth = Math.max(2, c.width / 200);
+  g.setLineDash([g.lineWidth * 4, g.lineWidth * 3]);
+  g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  if (onPlate()) {
+    // The plate's outline.
+    const { left, top, mm: m } = plateBox();
+    g.setLineDash([]);
+    g.strokeRect(left, top, PLATE.w / m, PLATE.h / m);
+  }
+  const mm = printMmPerPx();
+  $("winWidthVal").textContent = `${((x1 - x0) * mm).toFixed(0)} mm`;
+  $("winHeightVal").textContent = `${((y1 - y0) * mm).toFixed(0)} mm`;
+}
+
+function cropDataUrl(box) {
+  const [x0, y0, x1, y1] = box;
+  const c = document.createElement("canvas");
+  c.width = x1 - x0; c.height = y1 - y0;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(printing.img, -x0, -y0);
+  return c.toDataURL("image/png");
+}
+
+function renderFrames() {
+  const box = $("frames"), win = eyeWindow();
+  const ratio = `${win[2] - win[0]} / ${win[3] - win[1]}`;
+  const stale = printing.framesWindow && printing.framesWindow !== win.join();
+  box.innerHTML = "";
+  for (const f of EYE_FRAMES) {
+    const row = document.createElement("div");
+    row.innerHTML = `<div class="frame-head"><b></b></div>`;
+    row.querySelector("b").textContent = f.label;
+    const src = f.key === "open" ? cropDataUrl(win) : printing.frames[f.key];
+    let pic;
+    if (src) {
+      pic = document.createElement("img");
+      pic.src = src;
+    } else {
+      pic = document.createElement("div");
+      pic.classList.add("empty");
+      pic.textContent = printing.busy[f.key] ? "Generating…" : "Not made yet";
+    }
+    pic.classList.add("frame-img");
+    pic.style.aspectRatio = ratio;
+    row.append(pic);
+    if (f.key !== "open" && !f.copy) {
+      const head = row.querySelector(".frame-head");
+      if (src && stale) {
+        const note = document.createElement("span");
+        note.className = "hint"; note.style.margin = "0";
+        note.textContent = "made for the old window";
+        head.append(note);
+      }
+      const again = document.createElement("button");
+      again.textContent = printing.busy[f.key] ? "Generating…" : src ? "Generate again" : "Generate";
+      again.disabled = !!printing.busy[f.key];
+      again.onclick = () => generateEyes([f.key]);
+      const upload = document.createElement("label");
+      upload.className = "button";
+      upload.innerHTML = `Upload<input type="file" accept="image/*" hidden>`;
+      upload.querySelector("input").onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        printing.frames[f.key] = await readFile(file);
+        printing.framesWindow = eyeWindow().join();
+        renderFrames();
+      };
+      head.append(again, upload);
+    }
+    box.append(row);
+  }
+  renderPrintSizes();
+  buildPreview();
+  printing.dirty = true;
+}
+
+// As the server does: a frame is a quarter of the tube's circumference, and at
+// 100% head size the eye window is one frame tall.
+function printMmPerPx() {
+  const [x0, y0, x1, y1] = eyeWindow();
+  if (onPlate()) return PLATE.winW / (x1 - x0);
+  return Math.PI * $("tubeMm").value / 4 * $("headScale").value / 100 / (y1 - y0);
+}
+
+function renderPrintSizes() {
+  if (!printing.bounds) return;
+  const [bx0, by0, bx1, by1] = printing.bounds, [x0, y0, x1, y1] = eyeWindow();
+  const frame = Math.PI * $("tubeMm").value / 4, mm = printMmPerPx();
+  $("headScaleVal").textContent = `${$("headScale").value}%`;
+  if (onPlate()) {
+    const thin = frame < PLATE.winH - 0.05;
+    $("printSizes").textContent = `For the ${PLATE.w} × ${PLATE.h} mm face plate · ` +
+      `eye strip ${PLATE.winW} × ${(4 * frame).toFixed(0)} mm (frames ${frame.toFixed(1)} mm tall), plus an 8 mm glue tab` +
+      (thin ? `. That tube's too thin for the ${PLATE.winH} mm eye hole: use one at least ` +
+              `${(PLATE.winH * 4 / Math.PI).toFixed(1)} mm across.` : "");
+    return;
+  }
+  $("printSizes").textContent = `Face ${((bx1 - bx0) * mm).toFixed(0)} × ${((by1 - by0) * mm).toFixed(0)} mm · ` +
+    `eye strip ${((x1 - x0) * mm).toFixed(0)} × ${(4 * frame).toFixed(0)} mm ` +
+    `(frames ${frame.toFixed(1)} mm tall), plus an 8 mm glue tab`;
+}
+
+async function generateEyes(keys) {
+  const window_ = eyeWindow();
+  for (const k of keys) printing.busy[k] = true;
+  renderFrames();
+  $("genEyes").disabled = true;
+  $("genState").textContent = "Generating… (up to a minute or two)";
+  const results = await Promise.allSettled(keys.map(async (expression) => {
+    try {
+      const { image } = await api("POST", "/api/print/eyes", { image: printing.src, window: window_, expression });
+      printing.frames[expression] = "data:image/png;base64," + image;
+      printing.framesWindow = window_.join();
+    } finally {
+      printing.busy[expression] = false;
+      renderFrames();
+    }
+  }));
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) toast(failed.reason.message, true);
+  $("genEyes").disabled = false;
+  $("genState").textContent = "";
+}
+
+$("genEyes").onclick = () => generateEyes(["closed", "surprised"]);
+
+// Fitting to the plate stretches the face below the eye window only, so the
+// window, and any eyes already made, stay as they are.
+async function swapHead(src, unfitted) {
+  const keep = { cx: printing.cx, cy: printing.cy, frames: printing.frames, framesWindow: printing.framesWindow };
+  await setHead(src);
+  Object.assign(printing, keep, { unfitted });
+  $("unfitPlate").hidden = !unfitted;
+  drawPrintCanvas();
+  renderFrames();
+}
+
+$("fitPlate").onclick = async () => {
+  $("fitPlate").disabled = $("genEyes").disabled = true;
+  $("fitState").textContent = "Finding the mouth…";
+  try {
+    const before = printing.unfitted || printing.src;
+    const { image } = await api("POST", "/api/print/fit", { image: before, window: eyeWindow() });
+    await swapHead("data:image/png;base64," + image, before);
+    $("fitState").textContent = "Stretched so the mouth opens on the jaw's top edge.";
+  } catch (e) { $("fitState").textContent = ""; toast(e.message, true); }
+  $("fitPlate").disabled = $("genEyes").disabled = false;
+};
+$("unfitPlate").onclick = () => swapHead(printing.unfitted, null);
+
+async function setHead(src) {
+  const img = await loadImage(src);
+  const bounds = headBounds(img);
+  Object.assign(printing, { src, img, bounds, frames: {}, framesWindow: "", unfitted: null });
+  $("unfitPlate").hidden = true;
+  $("fitState").textContent = "";
+  // Eyes sit a little above halfway down a head with hair.
+  printing.cx = (bounds[0] + bounds[2]) / 2;
+  printing.cy = bounds[1] + (bounds[3] - bounds[1]) * 0.47;
+  for (const id of ["printWindowStep", "printEyesStep", "printSizeStep", "printStageStep"]) $(id).hidden = false;
+  $("removeFace").hidden = false;
+  drawPrintCanvas();
+  renderFrames();
+}
+
+async function cutOut() {
+  $("redoCutout").disabled = $("useOriginal").disabled = $("genEyes").disabled = true;
+  $("cutoutState").textContent = "Removing the background…";
+  try {
+    const { image, note } = await api("POST", "/api/print/cutout", { image: printing.original });
+    await setHead("data:image/png;base64," + image);
+    $("cutoutState").textContent = note || "";
+  } catch (e) { $("cutoutState").textContent = ""; toast(e.message, true); }
+  $("redoCutout").disabled = $("useOriginal").disabled = $("genEyes").disabled = false;
+  $("redoCutout").hidden = $("useOriginal").hidden = false;
+}
+
+$("printFile").onchange = async () => {
+  const file = $("printFile").files[0];
+  if (!file) return;
+  try {
+    printing.original = await readFile(file);
+    $("redoCutout").hidden = $("useOriginal").hidden = true;
+    // Show the photo straight away; the cutout replaces it when it's back.
+    await setHead(printing.original);
+    await cutOut();
+  } catch (e) { toast(e.message, true); }
+};
+$("redoCutout").onclick = cutOut;
+
+// --- Webcam ---
+
+let camStream = null;
+
+function stopCam() {
+  if (camStream) camStream.getTracks().forEach((t) => t.stop());
+  camStream = null;
+  $("camVideo").srcObject = null;
+  $("camBox").hidden = true;
+  $("camBtn").disabled = false;
+}
+
+$("camBtn").onclick = async () => {
+  if (!window.isSecureContext || !navigator.mediaDevices) {
+    return toast(state && state.https_url
+      ? `Browsers only allow the camera on secure pages; open ${state.https_url}`
+      : "Browsers only allow the camera on secure pages; open this page as http://localhost:8080", true);
+  }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+  } catch (e) { return toast("Couldn't use the camera: " + e.message, true); }
+  $("camVideo").srcObject = camStream;
+  $("camBox").hidden = false;
+  $("camBtn").disabled = true;
+};
+
+$("camCancel").onclick = stopCam;
+
+$("snapBtn").onclick = async () => {
+  const video = $("camVideo"), btn = $("snapBtn");
+  btn.disabled = true;
+  // A countdown, so whoever clicked has time to look at the camera.
+  for (const n of [3, 2, 1]) {
+    $("camCount").textContent = n;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  $("camCount").textContent = "";
+  btn.disabled = false;
+  if (!camStream) return;
+  // Just the oval and a margin round it (the guide is 40% x 72%, centred 47% down).
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const w = Math.min(vw, vw * 0.4 * 1.5), h = Math.min(vh, vh * 0.72 * 1.3);
+  const x = Math.max(0, Math.min(vw - w, vw / 2 - w / 2)), y = Math.max(0, Math.min(vh - h, vh * 0.47 - h / 2));
+  const c = document.createElement("canvas");
+  c.width = Math.round(w); c.height = Math.round(h);
+  c.getContext("2d").drawImage(video, x, y, w, h, 0, 0, c.width, c.height);
+  stopCam();
+  try {
+    printing.original = c.toDataURL("image/jpeg", 0.92);
+    $("redoCutout").hidden = $("useOriginal").hidden = true;
+    await setHead(printing.original);
+    await cutOut();
+  } catch (e) { toast(e.message, true); }
+};
+$("useOriginal").onclick = () => setHead(printing.original).catch((e) => toast(e.message, true));
+
+for (const id of ["winWidth", "winHeight"]) {
+  $(id).oninput = () => { drawPrintCanvas(); renderPrintSizes(); };
+  $(id).onchange = renderFrames;
+}
+$("printFit").onchange = () => {
+  savePref("fit", $("printFit").value);
+  renderFit();
+  drawPrintCanvas();
+  renderFrames();
+};
+
+{
+  const c = $("printCanvas");
+  let drag = null;
+  const toImage = (e) => {
+    const r = c.getBoundingClientRect();
+    return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height];
+  };
+  c.onpointerdown = (e) => {
+    const [x, y] = toImage(e);
+    drag = { dx: printing.cx - x, dy: printing.cy - y };
+    c.setPointerCapture(e.pointerId);
+  };
+  c.onpointermove = (e) => {
+    if (!drag) return;
+    const [x, y] = toImage(e);
+    printing.cx = x + drag.dx; printing.cy = y + drag.dy;
+    drawPrintCanvas();
+  };
+  c.onpointerup = c.onpointercancel = () => {
+    if (!drag) return;
+    drag = null;
+    renderFrames();
+  };
+}
+
+for (const id of ["tubeMm", "headScale", "paper"]) {
+  // headScale is saved under a new key whenever its default changes, so the new default shows.
+  $(id).onchange = () => { savePref(id === "headScale" ? "headScale85" : id, $(id).value); renderPrintSizes(); drawPrintCanvas(); };
+  $(id).oninput = () => { renderPrintSizes(); drawPrintCanvas(); };
+}
+
+$("downloadPrint").onclick = async () => {
+  const btn = $("downloadPrint");
+  btn.disabled = true; $("pdfState").textContent = "Making the PDF…";
+  try {
+    const res = await fetch("/api/print/pdf", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        image: printing.src, window: eyeWindow(), frames: printing.frames,
+        tube_mm: +$("tubeMm").value, head_scale: $("headScale").value / 100, paper: $("paper").value,
+        fit: $("printFit").value,
+        mark_window: $("markWindow").checked,
+      }),
+    });
+    if (!res.ok) throw new Error((await res.json()).error || "request failed");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = "robo-head-print.pdf";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false; $("pdfState").textContent = "";
+};
+
+// --- Put it on the stage: an animated copy of the head (face.js) ---
+
+const preview = { rig: null, key: "", building: false, again: false };
+$("mouthY").value = loadPref("mouthY", "55");
+$("jawW").value = loadPref("jawW", "50");
+
+// [x0, mouth y, x1] in the photo: the mouth line a share of the way from the
+// eye window down to the chin, the jaw a share of the eye window's width.
+function jawLine() {
+  if (onPlate()) {
+    // The notch, kept on the photo (the server checks).
+    const { left, top, mm } = plateBox(), { naturalWidth: iw, naturalHeight: ih } = printing.img;
+    const cx = left + PLATE.w / 2 / mm, half = PLATE.jawW / 2 / mm;
+    return [Math.max(0, cx - half), Math.min(ih - 1, top + (PLATE.h - PLATE.jawH) / mm),
+            Math.min(iw, cx + half)].map(Math.round);
+  }
+  const [x0, , x1, y1] = eyeWindow(), by1 = printing.bounds[3];
+  const y = y1 + (by1 - y1) * $("mouthY").value / 100, half = (x1 - x0) * $("jawW").value / 200, cx = (x0 + x1) / 2;
+  return [cx - half, y, cx + half].map(Math.round);
+}
+
+// The rig is remade (the slow part: cutting out the background) only when the
+// face, eye window or frames change; the jaw sliders just move the jaw.
+async function buildPreview() {
+  if (!printing.img) return;
+  const win = eyeWindow();
+  const key = [printing.src.length, printing.src.slice(-64), win, printing.frames.closed?.length, printing.frames.surprised?.length].join();
+  if (key === preview.key) return preview.rig && preview.rig.setJaw(jawLine());
+  if (preview.building) { preview.again = true; return; }
+  preview.building = true;
+  try {
+    const open = cropDataUrl(win);
+    const [face, closed, surprised] = await Promise.all(
+      [printing.src, printing.frames.closed || open, printing.frames.surprised || open].map(loadFaceImage));
+    preview.rig = new FaceRig({ face, closed, surprised }, win, jawLine());
+    preview.key = key;
+  } catch (e) { toast(e.message, true); }
+  preview.building = false;
+  if (preview.again) { preview.again = false; buildPreview(); }
+}
+
+// Babbles, blinks now and then, and looks surprised once in a while.
+function animatePreview(ts) {
+  requestAnimationFrame(animatePreview);
+  if (!preview.rig || $("printStageStep").hidden || $("print").hidden || !$("print").classList.contains("shown")) return;
+  const fit = fitCanvas($("facePreview"));
+  if (!fit) return;
+  const t = ts / 1000, talk = Math.max(0, Math.sin(t * 0.9)), cycle = t % 7;
+  const jaw = talk * (0.5 + 0.5 * Math.sin(t * 13)) * (0.6 + 0.4 * Math.sin(t * 5.3));
+  const eyes = cycle > 5.6 && cycle < 6.9 && Math.floor(t / 7) % 2 ? "surprised" : t % 3.1 < 0.18 ? "blink" : "open";
+  preview.rig.draw(fit.g, fit.w, fit.h, { jaw, eyes, tilt: Math.sin(t * 0.7) * 0.02 + jaw * 0.025 });
+}
+requestAnimationFrame(animatePreview);
+
+function renderJawVals() {
+  $("mouthYVal").textContent = `${$("mouthY").value}%`;
+  $("jawWVal").textContent = `${$("jawW").value}%`;
+}
+renderJawVals();
+for (const id of ["mouthY", "jawW"]) {
+  $(id).oninput = () => {
+    renderJawVals();
+    printing.dirty = true;
+    if (preview.rig && printing.img) preview.rig.setJaw(jawLine());
+  };
+  $(id).onchange = () => savePref(id, $(id).value);
+}
+
+// --- Characters: the list, and the editor ---
+
+// What's open in the editor: the character's name (null while it's new), and
+// whether its face changed since it was loaded (only then is it sent again).
+const editing = { name: null, hadFace: false, autoTitle: false, autoPrompt: false, assignTo: null };
+const faceVoice = { clip: null, script: scriptIndex + 1, designed: null, seed: 0 };
+
+function charImage(c, frame = "face") {
+  return `/api/character-image?name=${encodeURIComponent(c.name)}&frame=${frame}&v=${c.face.updated}`;
+}
+
+function renderCharacters(s) {
+  const box = $("charList");
+  box.innerHTML = "";
+  const add = document.createElement("button");
+  add.className = "char-card new";
+  add.innerHTML = `<div class="pic">+</div><div class="title">New character</div><div class="meta">Describe them, or generate one</div>`;
+  add.onclick = () => openCharacter(null);
+  box.append(add);
+  for (const c of s.characters) {
+    const card = document.createElement("button");
+    card.className = "char-card" + (editing.name === c.name && !$("print").hidden ? " active" : "");
+    card.innerHTML = `<div class="pic"></div><div class="title"></div><div class="meta"></div>`;
+    const pic = card.querySelector(".pic");
+    if (c.face) {
+      const img = document.createElement("img");
+      img.src = charImage(c);
+      img.alt = "";
+      pic.append(img);
+    } else {
+      pic.textContent = c.title.slice(0, 1).toUpperCase();
+    }
+    card.querySelector(".title").textContent = c.title;
+    const heads = s.heads.filter((h) => !h.id.startsWith("face-") && h.character === c.name).map((h) => h.id);
+    const theirs = s.role === "guest" && c.owner !== s.me;  // shared with them, not theirs to change
+    card.querySelector(".meta").textContent = [
+      c.voice ? `voice: ${c.voice}` : "default voice",
+      c.model && s.role !== "guest" ? ((s.models || []).find(([id]) => id === c.model) || [, c.model])[1].replace(/ \(.*/, "") : "",
+      c.backstage ? "backstage" : c.stage && c.face ? "on the stage" : "",
+      c.shared ? (theirs ? "shared by the admins" : "shared") : "",
+      c.owner && s.role !== "guest" ? `by ${c.owner}` : "",
+      heads.length ? `${heads.length} head${heads.length > 1 ? "s" : ""}` : "",
+      c.name === s.persona ? "default" : "",
+    ].filter(Boolean).join(" · ");
+    card.onclick = theirs ? () => toast(`${c.title} is shared by the admins: it's on your stage whenever they put it on the stage`)
+                          : () => openCharacter(c);
+    box.append(card);
+  }
+}
+
+function renderFaceVoices(s) {
+  const sel = $("faceVoice"), was = sel.value || "__default";
+  sel.innerHTML = "";
+  sel.add(new Option(`Default voice (${s.voice || "invented"})`, "__default"));
+  sel.add(new Option("Clone a new voice: record it below", "__new"));
+  sel.add(new Option("Describe a voice: prompt OmniVoice", "__design"));
+  for (const v of s.voices) sel.add(new Option(v.name, v.name));
+  sel.value = [...sel.options].some((o) => o.value === was) ? was : "__default";
+  showVoicePanel();
+}
+function showVoicePanel() {
+  $("faceClone").hidden = $("faceVoice").value !== "__new";
+  $("faceDesign").hidden = $("faceVoice").value !== "__design";
+}
+$("faceVoice").onchange = showVoicePanel;
+
+// A voice made up from a description: a sample, cloned like a recording on save.
+async function designVoice(seed) {
+  const description = $("designText").value.trim();
+  if (!description) { $("designText").focus(); return toast("Describe the voice first", true); }
+  for (const id of ["designMake", "designAgain"]) $(id).disabled = true;
+  $("designState").textContent = "Making the voice…";
+  try {
+    const { audio, tags, text } = await api("POST", "/api/voice/design", { description, seed });
+    const blob = await (await fetch("data:audio/wav;base64," + audio)).blob();
+    Object.assign(faceVoice, { designed: { blob, text }, seed });
+    $("designReview").src = URL.createObjectURL(blob);
+    $("designReview").hidden = false;
+    $("designReview").play();
+    $("designAgain").hidden = false;
+    $("designState").textContent = `OmniVoice heard: ${tags}. Not quite? Try another, or change the words.`;
+  } catch (e) { $("designState").textContent = ""; toast(e.message, true); }
+  for (const id of ["designMake", "designAgain"]) $(id).disabled = false;
+}
+$("designMake").onclick = () => designVoice(0);
+$("designAgain").onclick = () => designVoice(faceVoice.seed + 1);
+$("designText").onkeydown = (e) => { if (e.key === "Enter") designVoice(0); };
+function clearDesign() {
+  Object.assign(faceVoice, { designed: null, seed: 0 });
+  $("designReview").hidden = $("designAgain").hidden = true;
+}
+
+function showFaceScript() { $("faceScript").textContent = SCRIPTS[faceVoice.script % SCRIPTS.length]; }
+showFaceScript();
+$("faceNextScript").onclick = () => { faceVoice.script++; showFaceScript(); };
+
+function setFaceClip(blob, label) {
+  faceVoice.clip = blob;
+  $("faceReview").src = URL.createObjectURL(blob);
+  $("faceReview").hidden = false;
+  $("faceRecordState").textContent = label;
+}
+function clearFaceClip() {
+  faceVoice.clip = null;
+  $("faceReview").hidden = true;
+  $("faceRecordState").textContent = "";
+}
+clipRecorder({ btn: $("faceRecord"), bar: $("faceMeterBar"), label: $("faceRecordState") }, setFaceClip);
+$("faceVoiceFile").onchange = () => {
+  const file = $("faceVoiceFile").files[0];
+  if (file) setFaceClip(file, file.name);
+};
+
+$("charHear").onclick = async () => {
+  const voice = $("faceVoice").value;
+  if (voice === "__new") {
+    if (!faceVoice.clip) return toast("Record or upload their voice first", true);
+    return new Audio(URL.createObjectURL(faceVoice.clip)).play();
+  }
+  if (voice === "__design") {
+    if (!faceVoice.designed) return toast("Describe the voice and press Make it first", true);
+    return new Audio(URL.createObjectURL(faceVoice.designed.blob)).play();
+  }
+  const btn = $("charHear");
+  btn.disabled = true;
+  try {
+    const text = `Hi, I'm ${$("charTitle").value.trim() || "a new character"}. Nice to meet you!`;
+    const wav = await api("POST", "/api/preview", { text, voice: voice === "__default" ? state.voice : voice });
+    new Audio(URL.createObjectURL(wav)).play();
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
+};
+
+// No face: the face steps folded away, ready for a photo.
+function clearFace() {
+  Object.assign(printing, { src: "", original: "", img: null, bounds: null, frames: {}, framesWindow: "", busy: {}, dirty: false });
+  for (const id of ["printWindowStep", "printEyesStep", "printSizeStep", "printStageStep"]) $(id).hidden = true;
+  $("redoCutout").hidden = $("useOriginal").hidden = $("removeFace").hidden = true;
+  $("cutoutState").textContent = "";
+  $("printFile").value = "";
+  preview.rig = null; preview.key = "";
+}
+
+async function toDataUrl(url) {
+  const blob = await (await fetch(url, { cache: "no-store" })).blob();
+  return readFile(blob);
+}
+
+// A saved face back into the steps: the photo, its eye window and jaw as
+// slider positions, and its frames.
+async function loadFace(c) {
+  const [face, closed, surprised] = await Promise.all(["face", "closed", "surprised"].map((f) => toDataUrl(charImage(c, f))));
+  printing.original = face;
+  await setHead(face);
+  const [x0, y0, x1, y1] = c.face.window, [bx0, , bx1, by1] = printing.bounds;
+  printing.cx = (x0 + x1) / 2; printing.cy = (y0 + y1) / 2;
+  // Made for the plate if its window is the eye hole's shape.
+  $("printFit").value = Math.abs((x1 - x0) / (y1 - y0) / (PLATE.winW / PLATE.winH) - 1) < 0.04 ? "plate" : "tube";
+  renderFit();
+  $("winWidth").value = Math.round((x1 - x0) / (bx1 - bx0) * 100);
+  $("winHeight").value = Math.round((y1 - y0) / (x1 - x0) * 100);
+  const [jx0, jy, jx1] = c.face.jaw;
+  $("mouthY").value = Math.round((jy - y1) / Math.max(1, by1 - y1) * 100);
+  $("jawW").value = Math.round((jx1 - jx0) / (x1 - x0) * 100);
+  renderJawVals();
+  printing.frames = { closed, surprised };
+  printing.framesWindow = eyeWindow().join();
+  drawPrintCanvas();
+  renderFrames();
+  printing.dirty = false;
+}
+
+async function openCharacter(c, assignTo = null) {
+  editing.name = c ? c.name : null;
+  editing.assignTo = assignTo;
+  editing.hadFace = !!(c && c.face);
+  $("print").hidden = false;
+  $("charHeading").textContent = c ? `Edit ${c.title}` : "New character";
+  $("charTitle").value = c ? c.title : "";
+  $("charPrompt").value = c ? c.prompt : "";
+  $("charIdea").value = "";
+  editing.autoTitle = editing.autoPrompt = !c;
+  $("faceVoice").value = c && c.voice ? c.voice : "__default";
+  $("faceVoice").onchange();
+  clearFaceClip(); clearDesign();
+  // For an admin, "On the stage" also lets a guest's waiting character on, as on the Show tab.
+  $("charStage").checked = c ? c.stage && (state.role === "guest" || !c.backstage) : true;
+  $("charModel").replaceChildren(...(state.models || []).map(([id, label]) => new Option(label, id)));
+  $("charModel").value = (c && c.model) || "";
+  $("charShared").checked = !!(c && c.shared);
+  $("charBackstageNote").textContent = state.role === "guest" ? "Backstage: waiting for an admin to let it on the stage."
+    : `Made by ${c && c.owner}, waiting backstage: switch on "On the stage" to let it on.`;
+  $("charBackstageNote").hidden = state.role === "guest" ? !(!c || c.backstage) : !(c && c.backstage);
+  $("deleteChar").hidden = !c;
+  $("saveCharState").textContent = "";
+  renderAssign();
+  clearFace();
+  renderCharacters(state);
+  $("print").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (c && c.face) {
+    $("cutoutState").textContent = "Loading the face…";
+    try { await loadFace(c); } catch (e) { toast(e.message, true); }
+    $("cutoutState").textContent = "";
+  }
+}
+
+// A new character made from a head's Character menu (Heads tab) takes it over on saving.
+function renderAssign() {
+  const h = editing.assignTo && state.heads.find((x) => x.id === editing.assignTo);
+  $("assignNote").hidden = !h;
+  if (h) $("assignNote").textContent = `Once saved, they take over ${h.name}'s head (${h.id}).`;
+}
+
+function closeCharacter() {
+  $("print").hidden = true;
+  editing.name = editing.assignTo = null;
+  renderCharacters(state);
+}
+$("closeChar").onclick = closeCharacter;
+
+// A name and personality from the description (or none: a surprise). What
+// was typed by hand isn't replaced without asking.
+async function generateCharacter() {
+  const handTyped = !editing.autoPrompt && $("charPrompt").value.trim();
+  if (handTyped && !confirm("Replace the personality you have with a new one?")) return;
+  const btn = $("charGenerate");
+  btn.disabled = true; btn.textContent = "Generating…";
+  try {
+    // A name they've been given (not one generated earlier) is kept.
+    const title = editing.autoTitle ? "" : $("charTitle").value.trim();
+    const made = await api("POST", "/api/character/generate", { idea: $("charIdea").value, title, name: editing.name });
+    $("charPrompt").value = made.prompt;
+    editing.autoPrompt = true;
+    if (editing.autoTitle || !$("charTitle").value.trim()) {
+      $("charTitle").value = made.name;
+      editing.autoTitle = true;
+    }
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false; btn.textContent = "✨ Generate";
+}
+$("charGenerate").onclick = generateCharacter;
+$("charIdea").onkeydown = (e) => { if (e.key === "Enter") generateCharacter(); };
+$("charTitle").oninput = () => (editing.autoTitle = false);
+$("charPrompt").oninput = () => (editing.autoPrompt = false);
+
+$("removeFace").onclick = () => {
+  if (!confirm("Remove this face? It's deleted when you save.")) return;
+  clearFace();
+};
+
+$("saveChar").onclick = async () => {
+  const title = $("charTitle").value.trim(), prompt = $("charPrompt").value.trim();
+  if (!title) { $("charTitle").focus(); return toast("Give them a name", true); }
+  if (!prompt) return toast("Write (or generate) who they are", true);
+  const voice = $("faceVoice").value;
+  if (voice === "__new" && !faceVoice.clip) return toast("Record their voice (or upload a clip), or pick a voice", true);
+  if (voice === "__design" && !faceVoice.designed) return toast("Describe the voice and press Make it, or pick a voice", true);
+  const body = { title, prompt, stage: $("charStage").checked };
+  if (editing.name) body.name = editing.name;
+  if (state.role !== "guest") {
+    body.shared = $("charShared").checked;
+    body.model = $("charModel").value;
+    if (body.stage) body.backstage = false;
+  }
+  if (printing.img) {
+    if (!printing.frames.closed || !printing.frames.surprised) {
+      return toast("Finish the face (generate the closed and surprised eyes), or remove it", true);
+    }
+    if (printing.dirty || !editing.hadFace) {
+      body.face = { image: printing.src, window: eyeWindow(), frames: printing.frames, jaw: jawLine() };
+    }
+  } else if (editing.hadFace) {
+    body.face = null;
+  }
+  const btn = $("saveChar");
+  btn.disabled = true;
+  const cloning = voice === "__new" || voice === "__design";
+  $("saveCharState").textContent = cloning ? "Cloning the voice…" : "Saving…";
+  try {
+    if (voice === "__new") body.voice_audio = await toBase64(faceVoice.clip);
+    else if (voice === "__design") Object.assign(body, { voice_audio: await toBase64(faceVoice.designed.blob),
+                                                         voice_text: faceVoice.designed.text });
+    else body.voice = voice === "__default" ? "" : voice;
+    const res = await api("POST", "/api/character", body);
+    const c = res.character;
+    editing.name = c.name;
+    editing.hadFace = !!c.face;
+    printing.dirty = false;
+    render(res);
+    $("charHeading").textContent = `Edit ${c.title}`;
+    $("deleteChar").hidden = false;
+    if (cloning) { $("faceVoice").value = c.voice; showVoicePanel(); clearFaceClip(); clearDesign(); }
+    toast(`${c.title} saved` + (cloning ? `, with the voice “${c.voice}”` : ""));
+    const h = editing.assignTo && state.heads.find((x) => x.id === editing.assignTo);
+    editing.assignTo = null;
+    renderAssign();
+    if (h) await assignHead(h, c.name, c.title);
+  } catch (e) { toast(e.message, true); }
+  $("saveCharState").textContent = "";
+  btn.disabled = false;
+};
+
+$("deleteChar").onclick = async () => {
+  const c = state.characters.find((c) => c.name === editing.name);
+  if (!c || !confirm(`Delete ${c.title}? Their personality and face go; their voice stays on the Voices tab.`)) return;
+  try {
+    render(await api("DELETE", `/api/character?name=${encodeURIComponent(c.name)}`));
+    closeCharacter();
+    toast(`${c.title} deleted`);
+  } catch (e) { toast(e.message, true); }
+};
+
+// --- Server tab: live log, who's connected, and some digital rain ---
+
+const serverTab = { after: 0, timer: null, rain: null, follow: true, errorsOnly: false, offset: 0 };
+
+function fmtClock(t) {
+  return new Date(t * 1000).toLocaleTimeString([], { hour12: false });
+}
+
+function fmtSpan(s) {
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+}
+
+function logClass(level, msg) {
+  if (level === "ERROR" || level === "CRITICAL") return "error";
+  if (level === "WARNING") return "warn";
+  if (/^heard\b/.test(msg)) return "heard";
+  if (/^(hello from|device connected|device .* disconnected)/.test(msg)) return "link";
+  if (/^\w+: '/.test(msg) || /^hive mind: '/.test(msg)) return "said";
+  return "";
+}
+
+function filterLine(el, q) {
+  const quiet = serverTab.errorsOnly && !el.classList.contains("warn") && !el.classList.contains("error");
+  el.classList.toggle("hide", quiet || (!!q && !el.textContent.toLowerCase().includes(q)));
+}
+
+function refilter() {
+  const q = $("mFilter").value.trim().toLowerCase();
+  for (const el of $("mLog").children) filterLine(el, q);
+}
+
+// The lines shown, as text: "12:03:04 message".
+function shownLines() {
+  return [...$("mLog").children].filter((el) => !el.classList.contains("hide"))
+    .map((el) => el.firstChild.textContent + " " + el.lastChild.textContent).join("");
+}
+
+function renderHealth(health) {
+  const box = $("mHealth");
+  box.replaceChildren();
+  for (const [name, h] of Object.entries(health || {})) {
+    const chip = document.createElement("span");
+    chip.className = "m-chip" + (h.ok ? "" : " bad");
+    chip.textContent = (h.ok ? "✓ " : "! ") + name.toUpperCase();
+    chip.title = h.note;
+    box.append(chip);
+  }
+}
+
+function renderConnections(conns, now) {
+  const box = $("mConns");
+  box.replaceChildren();
+  if (!conns.length) {
+    box.innerHTML = '<span class="m-empty">no heads connected</span>';
+    return;
+  }
+  for (const c of conns) {
+    const row = document.createElement("div");
+    row.className = "m-conn";
+    const [via, addr] = (c.peer || "? ?").split(" ");
+    row.innerHTML = '<span class="pulse"></span><span class="who"></span>' +
+      '<span class="where"><span class="tag"></span><span class="addr"></span></span><span class="up"></span>';
+    row.querySelector(".who").textContent = c.name || c.id || "(no hello yet)";
+    const tag = row.querySelector(".tag");
+    tag.textContent = via === "tunnel" ? "TUNNEL" : via === "lan" ? "LAN" : "?";
+    tag.classList.toggle("tunnel", via === "tunnel");
+    row.querySelector(".addr").textContent = `${addr || ""}  ${c.id || ""}${c.drive ? "  server-driven" : ""}`;
+    row.querySelector(".up").textContent = c.since ? "up " + fmtSpan(now - c.since) : "";
+    box.append(row);
+  }
+}
+
+async function pollServer() {
+  try {
+    const d = await api("GET", "/api/log?after=" + serverTab.after);
+    if (d.next < serverTab.after) $("mLog").replaceChildren();  // server restarted
+    const log = $("mLog");
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    const q = $("mFilter").value.trim().toLowerCase();
+    const frag = document.createDocumentFragment();
+    const fresh = serverTab.after > 0;
+    for (const [, t, level, msg] of d.lines) {
+      const el = document.createElement("span");
+      el.className = "m-line " + logClass(level, msg) + (fresh ? " fresh" : "");
+      const ts = document.createElement("span");
+      ts.className = "t";
+      ts.textContent = fmtClock(t);
+      el.append(ts, msg + "\n");
+      filterLine(el, q);
+      frag.append(el);
+    }
+    log.append(frag);
+    while (log.childElementCount > 2000) log.firstElementChild.remove();
+    if (serverTab.follow && (atBottom || !fresh)) log.scrollTop = log.scrollHeight;
+    serverTab.after = d.next;
+    renderConnections(d.connections, d.now);
+    const tunnel = d.connections.filter((c) => (c.peer || "").startsWith("tunnel")).length;
+    const n = d.connections.length;
+    $("mStats").innerHTML = `uptime <b>${fmtSpan(d.uptime)}</b> · <b>${n}</b> head${n === 1 ? "" : "s"}` +
+      (tunnel ? ` · <b>${tunnel}</b> via tunnel` : "");
+    renderHealth(state && state.health);
+  } catch (e) {
+    $("mStats").textContent = "signal lost… retrying";
+  }
+}
+
+function startRain() {
+  const canvas = $("mRain");
+  if (serverTab.rain || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ctx = canvas.getContext("2d");
+  // Latin only: katakana are empty boxes without a CJK font.
+  const glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789MEDUSA";
+  const size = 14;
+  let drops = [], last = 0;
+  function resize() {
+    const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#010803"; ctx.fillRect(0, 0, r.width, r.height);
+    drops = Array.from({ length: Math.ceil(r.width / size) }, () => Math.random() * r.height / size);
+  }
+  function draw() {
+    const w = canvas.width / (devicePixelRatio || 1), h = canvas.height / (devicePixelRatio || 1);
+    ctx.fillStyle = "rgba(1, 8, 3, 0.16)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.font = `${size}px ui-monospace, monospace`;
+    drops.forEach((y, i) => {
+      const ch = glyphs[Math.floor(Math.random() * glyphs.length)];
+      ctx.fillStyle = Math.random() < 0.06 ? "#e6ffe9" : "#2fd35a";
+      ctx.fillText(ch, i * size, y * size);
+      drops[i] = y * size > h && Math.random() > 0.94 ? 0 : y + 1;
+    });
+  }
+  function frame(ts) {
+    serverTab.rain = requestAnimationFrame(frame);
+    if (ts - last < 55) return;
+    last = ts;
+    draw();
+  }
+  resize();
+  window.addEventListener("resize", resize);
+  for (let i = 0; i < 24; i++) draw();  // open on rain already falling
+  serverTab.rain = requestAnimationFrame(frame);
+}
+
+function stopRain() {
+  if (serverTab.rain) cancelAnimationFrame(serverTab.rain);
+  serverTab.rain = null;
+}
+
+function serverTabShown(shown) {
+  if (shown && !serverTab.timer) {
+    pollServer();
+    serverTab.timer = setInterval(pollServer, 1000);
+    startRain();
+  } else if (!shown && serverTab.timer) {
+    clearInterval(serverTab.timer);
+    serverTab.timer = null;
+    stopRain();
+  }
+}
+
+$("mFilter").oninput = refilter;
+$("mErrors").onclick = () => {
+  serverTab.errorsOnly = !serverTab.errorsOnly;
+  $("mErrors").classList.toggle("on", serverTab.errorsOnly);
+  refilter();
+};
+$("mCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(shownLines()); toast("Copied"); }
+  catch { toast("Couldn't copy: the browser said no", true); }
+};
+$("mDownload").onclick = () => {
+  const now = new Date(), pad = (n) => String(n).padStart(2, "0");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([shownLines()], { type: "text/plain" }));
+  a.download = `medusa-log-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-` +
+    `${pad(now.getHours())}${pad(now.getMinutes())}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+};
+$("mFollow").onclick = () => {
+  serverTab.follow = !serverTab.follow;
+  $("mFollow").classList.toggle("on", serverTab.follow);
+  if (serverTab.follow) $("mLog").scrollTop = $("mLog").scrollHeight;
+};
+$("mClear").onclick = () => $("mLog").replaceChildren();
+
+// --- Tabs ---
+
+function showTab(name) {
+  if (name === "print" || name === "personas") name = "characters";
+  // Old links: Backstage and Talk are the Show tab now.
+  if (name === "backstage" || name === "talk") name = "show";
+  if (document.body.classList.contains("guest")) name = "characters";
+  if (![...document.querySelectorAll("#tabs button")].some((b) => b.dataset.tab === name)) name = "home";
+  for (const b of document.querySelectorAll("#tabs button")) {
+    b.classList.toggle("active", b.dataset.tab === name);
+    if (b.dataset.tab === name) b.scrollIntoView({ inline: "center", block: "nearest" });
+  }
+  for (const sec of document.querySelectorAll("section[data-tab]")) sec.classList.toggle("shown", sec.dataset.tab === name);
+  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  if (name === "characters") drawPrintCanvas();
+  serverTabShown(name === "server");
+}
+for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => showTab(b.dataset.tab);
+// On a phone the tabs scroll sideways: fade the edge while there are more.
+function tabsFade() {
+  const t = $("tabs");
+  t.classList.toggle("more", t.scrollLeft + t.clientWidth < t.scrollWidth - 4);
+}
+$("tabs").addEventListener("scroll", tabsFade, { passive: true });
+window.addEventListener("resize", tabsFade);
+tabsFade();
+window.onhashchange = () => showTab(location.hash.slice(1));
+showTab(location.hash.slice(1));
+
+// --- Load, then keep the head status fresh ---
+
+api("GET", "/api/state").then(render).catch((e) => toast(e.message, true));
+setInterval(async () => {
+  try {
+    const s = await api("GET", "/api/state");
+    const key = (hs) => hs.map((h) => h.id + h.connected + JSON.stringify(h.calibration)).join();
+    const changed = key(s.heads) !== key(state.heads);
+    // Characters change elsewhere too: a guest's new one waiting to be let on,
+    // or an admin letting a guest's on (their step 2).
+    const look = (cs) => JSON.stringify(cs.map((c) => [c.name, c.title, c.voice, c.stage, c.backstage, c.shared,
+                                                       c.face && c.face.updated]));
+    const recast = look(s.characters) !== look(state.characters);
+    state = { ...state, heads: s.heads, scene: s.scene, paused: s.paused, meet: s.meet, health: s.health,
+              characters: s.characters };
+    renderMeet(state);
+    renderHome(state);
+    renderScene(s.scene);
+    renderPaused(s.paused);
+    // Redraw the cards only when a head or a character changes, so typing isn't interrupted.
+    changed ? renderHeadCards(state) : renderHeads(s.heads);
+    if (changed || recast) renderCast(state);
+    if (recast) {
+      renderCharacters(state);
+      if (state.role === "guest") renderGuestSteps(state);
+    }
+  }
+  catch {}
+}, 3000);
+</script>
+</body>
+</html>

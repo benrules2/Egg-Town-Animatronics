@@ -1,0 +1,31 @@
+# cloudflared config for the robo-head server (a locally managed tunnel).
+#
+# Copy to config.yml in this folder (gitignored), replace the tunnel ID, the
+# Windows user name and both hostnames, then run from the repo root:
+#
+#   cloudflared tunnel --config cloudflare\config.yml run robo-head
+#
+# cloudflared only makes outbound connections, so no router port forwarding or
+# inbound firewall rules are needed for this part. See access.md for putting
+# both hostnames behind Cloudflare Access.
+
+tunnel: 00000000-0000-0000-0000-000000000000
+# Written by `cloudflared tunnel create robo-head`; keep it out of git.
+credentials-file: C:\Users\YOU\.cloudflared\00000000-0000-0000-0000-000000000000.json
+
+ingress:
+  # Heads: the WebSocket on /ws. A head connects to wss://head.example.com/ws
+  # (port 443); cloudflared passes the WebSocket upgrade through as-is.
+  # Cloudflare drops a WebSocket after 100s with no traffic; the server pings
+  # every 20s (the websockets default), which keeps it open.
+  - hostname: head.example.com
+    service: http://localhost:8765
+
+  # The config page (--web-port). Served as HTTPS by Cloudflare, so the
+  # browser lets it use the mic to record voices; the server's own
+  # self-signed HTTPS port (8443) isn't needed through the tunnel.
+  - hostname: robohead.example.com
+    service: http://localhost:8080
+
+  # Anything else.
+  - service: http_status:404

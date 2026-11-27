@@ -1,0 +1,13 @@
+# What --ai needs on any machine. Not installed on its own: use
+# requirements-mlx.txt or requirements-cuda.txt, which add the TTS backend.
+-r requirements.txt
+cohere>=5.16
+numpy
+scipy
+pyworld  # singing (server/singing.py)
+silero-vad==6.2.3  # is there a voice in it, before speech-to-text (servo noise was "Thank you")
+pillow  # printing new heads, and photos shown to the heads
+pypdf  # documents shown to the heads
+requests
+PyJWT[crypto]>=2.8  # who a Cloudflare Access login is (people.py)
+playwright>=1.55  # heads joining Google Meet (meetbot.py; drives the installed Google Chrome)

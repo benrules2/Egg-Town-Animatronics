@@ -1,0 +1,3 @@
+# The starter server needs only these. Your my_pipeline.py adds its own.
+websockets>=13
+zeroconf>=0.130
