@@ -112,6 +112,8 @@ If you open the Atom up, you'll see the speaker wires quite obviously. Simply pu
 
 ![atom echo soldered wires](atom-echo-soldered-wires.jpg)
 
+![atom echo speaker wires soldered](atom-echo-speaker-wires-soldered.jpg)
+
 Then connecting these new extended wires to you 4 Ohm speaker will give much louder sound!
 
 ![wiring atom echo speaker usb c](wiring-atom-echo-speaker-usb-c.jpg)
@@ -220,6 +222,8 @@ Here is how I wire into this custom PCB:
 | Speaker | Soldered onto the Atom's speaker pads | Plugs into J2 (SPK) |
 
 Each servo header has three pins, marked on the board: **G** (ground, brown wire) nearest the J label, then **+** (5V, red), then **S** (signal, orange). The firmware calls J4 to J7 "S1" to "S4".
+
+![custom board wired in head](custom-board-wired-in-head.jpg)
 
 ### Custom Board Firmware
 
