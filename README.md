@@ -18,6 +18,11 @@ head speaker <---- reply audio, with the jaw moving in time
 | [`server/medusa/`](server/medusa/) | The full server: rooms of heads talking to each other, characters, voice cloning, scenes, singing, a web config page and an on-screen Stage. Needs a GPU (or Apple silicon) and a Cohere API key. |
 | [`docs/server-spec.md`](docs/server-spec.md) | The head-to-server protocol, if you want to write a server from scratch. |
 
+## Build guide
+
+A step-by-step write-up (work in progress): printing and assembling the head, wiring the
+Atom Echo or the custom board, and flashing it: [`docs/build-guide/`](docs/build-guide/README.md).
+
 ## Quick start
 
 1. Flash a head: [`firmware/README.md`](firmware/README.md).
