@@ -5,6 +5,7 @@ cohere>=5.16
 numpy
 scipy
 pyworld  # singing (server/singing.py)
+setuptools<81  # pyworld imports pkg_resources, which newer setuptools dropped
 silero-vad==6.2.3  # is there a voice in it, before speech-to-text (servo noise was "Thank you")
 pillow  # printing new heads, and photos shown to the heads
 pypdf  # documents shown to the heads
