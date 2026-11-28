@@ -106,13 +106,6 @@ That parts you will need are:
 4. Speaker, 4 Ohm 3 Watt: the [Adafruit 1314](https://www.adafruit.com/product/1314) (3", Mouser 485-1314), or the smaller [PATIKIL minis](https://link.amazon/B0gy6Bvu4) (4-pack)
 5. Soldering Iron, some spare wires
 
-### Connecting the Power
-Because the ESP32 doesnt output enough power on its own, you'll want to get an external power supply. I found a USB one that allows a single input however, with multiple devices powered. Using a USB-C breakout board, solder the servos' red (5V) and brown (GND) wires to its VBUS and GND pads. These can then be plugged into the 5v and GNG pins on the Atom.  The servos should also take their power directly from the USB power supply, rather than the Atom Pins. I do this my using a small breadboard with the direct USB power POS and GND. Servo power is pulled from the breadboard.
-
-![wiring breadboard power](wiring-breadboard-power.jpg)
-
-Sharing the same power supply means you get a common ground for the servos, and the Atom as well, which is needed for a clean servo signal. If you're finding noise or restarts as well, you can also add a capacity across the 5V and GND inputs for the server power rail. I only did this on my Pumpkin robot however, and didn't need it for the 3d printed ones. The custom board has a 470 µF one built in too, so gets taken care of automatically.
-
 ### Upgrading the Speaker
 
 If you open the Atom up, you'll see the speaker wires quite obviously. Simply pull those off, and solder on two new wires off the positive and negative terminals:
@@ -122,6 +115,13 @@ If you open the Atom up, you'll see the speaker wires quite obviously. Simply pu
 Then connecting these new extended wires to you 4 Ohm speaker will give much louder sound!
 
 ![wiring atom echo speaker usb c](wiring-atom-echo-speaker-usb-c.jpg)
+
+### Connecting the Power
+Because the ESP32 doesnt output enough power on its own, you'll want to get an external power supply. I found a USB one that allows a single input however, with multiple devices powered. Using a USB-C breakout board, solder the servos' red (5V) and brown (GND) wires to its VBUS and GND pads. These can then be plugged into the 5v and GNG pins on the Atom.  The servos should also take their power directly from the USB power supply, rather than the Atom Pins. I do this my using a small breadboard with the direct USB power POS and GND. Servo power is pulled from the breadboard.
+
+![wiring breadboard power](wiring-breadboard-power.jpg)
+
+Sharing the same power supply means you get a common ground for the servos, and the Atom as well, which is needed for a clean servo signal. If you're finding noise or restarts as well, you can also add a capacity across the 5V and GND inputs for the server power rail. I only did this on my Pumpkin robot however, and didn't need it for the 3d printed ones. The custom board has a 470 µF one built in too, so gets taken care of automatically.
 
 # Connecting the Motors
 
@@ -234,3 +234,18 @@ Wifi setup for the custom board is on by default when no network is known, or ca
  ### Special Note on Mic Levels
  The mic onboard this device auto calibrates the levels when you first speak. If your head cant hear anything you say, you may need to adjust the MIC_SHIFT in `s3/src/config.h`. This has always worked out-of-the-box for me, but rooms with very different acoustics may still need adjusting.
 
+## Connecting to the Server
+
+_Not written yet. For now, follow [`server/medusa/README.md`](../../server/medusa/README.md) for the full server, or [`server/starter/README.md`](../../server/starter/README.md) for the simple one._
+
+### Writing your own Server
+
+_Not written yet. See [`server/starter/README.md`](../../server/starter/README.md): fill in three methods in `my_pipeline.py`._
+
+### How the Speech Recognition works
+
+_Not written yet._
+
+## Demos and Future ideas
+
+_Not written yet._
