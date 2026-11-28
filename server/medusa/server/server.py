@@ -3,8 +3,9 @@ a reply back. Stands in for the real server specced in ../docs/server-spec.md.
 
 Endpointing is a simple energy gate with an adaptive noise floor. The reply is
 a WAV file (--reply), the utterance itself (--echo), a short beep melody, or
-with --ai a real answer: speech-to-text (Parakeet locally, or Cohere Transcribe)
--> Command A+ -> OmniVoice (MLX on Apple silicon, PyTorch/CUDA elsewhere).
+with --ai a real answer: speech-to-text (Parakeet or Whisper locally, or Cohere
+Transcribe) -> a chat model (Cohere or OpenRouter) -> OmniVoice (MLX on Apple
+silicon, PyTorch/CUDA elsewhere).
 
     python server.py                  # beeps after each utterance
     python server.py --echo           # plays back what it heard
@@ -668,7 +669,7 @@ async def main():
     p.add_argument("--max-recordings", type=int, default=500,
                    help="keep at most this many saved recordings, newest first")
     p.add_argument("--ai", action="store_true",
-                   help="answer for real: speech-to-text -> Command A+ -> OmniVoice; several "
+                   help="answer for real: speech-to-text -> chat model (Cohere or OpenRouter) -> OmniVoice; several "
                         "heads share one room and can talk to each other")
     p.add_argument("--stt", choices=["local", "whisper", "cohere"], default=None,
                    help="speech-to-text: local = Parakeet on this Mac (free, ~0.1s; Apple silicon only); "

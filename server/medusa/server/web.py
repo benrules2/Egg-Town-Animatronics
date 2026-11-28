@@ -40,9 +40,10 @@ log = logging.getLogger("robo-stub")
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 DEFAULT_PERSONA = "robot"
-# Log lines that mean Cohere turned us away, and how far back they count.
-COHERE_TROUBLE = re.compile(r"\b429\b|rate.?limit|per-month|TooManyRequests", re.IGNORECASE)
-COHERE_TROUBLE_S = 15 * 60
+# Log lines that mean the model provider (Cohere or OpenRouter) turned us away,
+# and how far back they count.
+MODEL_TROUBLE = re.compile(r"\b429\b|rate.?limit|per-month|TooManyRequests", re.IGNORECASE)
+MODEL_TROUBLE_S = 15 * 60
 # Personas, voice transcripts and settings are read and written as UTF-8
 # explicitly: Windows would otherwise use its ANSI code page and garble them.
 # Saved voice clips are stored at the TTS rate.
@@ -422,7 +423,7 @@ class WebApp:
                 "knowledge": self.settings.knowledge(), "search_key": bool(os.getenv("TAVILY_API_KEY")),
                 "https_url": self.https_url, "scene": self.room.scene_status(),
                 "paused": self.room.paused(), "nudges": self.room.nudges(), "health": self.health(),
-                "models": pipeline.MODELS, "board": room.BOARD_LINES,
+                "models": pipeline.model_choices(), "board": room.BOARD_LINES,
                 "scenarios": self.settings.scenarios.listing()}
 
     def health(self) -> dict:
@@ -431,13 +432,13 @@ class WebApp:
         looks up its AUD tag at most once a minute, as state always has)."""
         log_since = getattr(self.room, "log_since", None)
         lines, _ = log_since(0) if log_since else ([], 0)
-        since = time.time() - COHERE_TROUBLE_S
-        cohere = not any(created >= since and COHERE_TROUBLE.search(msg) for _, created, _, msg in lines)
+        since = time.time() - MODEL_TROUBLE_S
+        model_ok = not any(created >= since and MODEL_TROUBLE.search(msg) for _, created, _, msg in lines)
         search = bool(os.getenv("TAVILY_API_KEY"))
         access = self.settings.access.enabled()
         return {
-            "cohere": {"ok": cohere, "note": "No trouble in the last 15 minutes" if cohere
-                       else "Rate-limited or out of quota recently"},
+            "model": {"ok": model_ok, "note": "No trouble in the last 15 minutes" if model_ok
+                      else "Rate-limited or out of quota recently"},
             "search": {"ok": search, "note": "Web search key set" if search else "No TAVILY_API_KEY in server/.env"},
             "access": {"ok": access, "note": "Logins through Cloudflare Access" if access
                        else "People isn't set up (see people.py)"},
@@ -639,7 +640,7 @@ class WebApp:
             body.pop("shared", None)
             body.pop("backstage", None)
             body.pop("model", None)  # OpenRouter's are on the server's bill
-        if "model" in body and body["model"] not in (m for m, _ in pipeline.MODELS):
+        if "model" in body and body["model"] not in (m for m, _ in pipeline.model_choices()):
             raise ValueError("no such model")
             if body.get("name"):
                 self._check_owner(body["name"], email, role)
@@ -723,11 +724,11 @@ GUEST_ROUTES = {("GET", "/"), ("GET", "/stage"), ("GET", "/face.js"), ("GET", "/
 
 def friendly_error(e: Exception) -> str:
     """What the page shows for an unexpected error; the log (Server tab) has it all.
-    A Cohere 429, as it is, is a screenful of headers and trace IDs."""
+    A 429, as it is, is a screenful of headers and trace IDs."""
     if "per-month" in str(e):
         return "Cohere's monthly quota is used up. Replies and Generate won't work until it resets or the key is changed."
     if pipeline.is_rate_limit(e):
-        return "Cohere is rate-limiting us. Wait a minute and try again."
+        return "The model provider is rate-limiting us. Wait a minute and try again."
     return f"Something went wrong ({type(e).__name__}). The Server tab has the details."
 
 

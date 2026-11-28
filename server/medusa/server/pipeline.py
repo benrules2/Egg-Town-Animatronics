@@ -1,5 +1,6 @@
-"""Speech in, speech out for --ai mode: speech-to-text (Parakeet locally, or
-Cohere Transcribe) -> Command A+ -> OmniVoice.
+"""Speech in, speech out for --ai mode: speech-to-text (Parakeet or Whisper
+locally, or Cohere Transcribe) -> a chat model (Cohere's Command A+, or an
+OpenRouter model such as GLM) -> OmniVoice.
 
 
 Needs COHERE_API_KEY or OPENROUTER_API_KEY (Cohere if both are set). OmniVoice
@@ -138,7 +139,9 @@ OPENROUTER_VISION_MODEL = os.getenv("OPENROUTER_VISION_MODEL") or "z-ai/glm-5.3-
 def make_client() -> "cohere.ClientV2 | OpenRouterClient":
     """Cohere if COHERE_API_KEY is set; otherwise OpenRouter, which then needs
     OPENROUTER_API_KEY. One of the two is required for --ai."""
+    global USING_COHERE
     key = os.getenv("COHERE_API_KEY")
+    USING_COHERE = bool(key)
     if key:
         # The SDK's default timeout is 300s; far too long for someone waiting on a reply.
         return cohere.ClientV2(key, timeout=15, log_warning_experimental_features=False)
@@ -152,6 +155,29 @@ def make_client() -> "cohere.ClientV2 | OpenRouterClient":
 
 def has_cohere(client) -> bool:
     return isinstance(client, cohere.ClientV2)
+
+
+# Set by make_client(): whether this server has Cohere, so the config page
+# offers only models it can actually use.
+USING_COHERE = True
+
+
+def model_choices() -> list[list[str]]:
+    """The Characters tab's model list, [id, label]; "" is the default. With
+    Cohere, its models plus OpenRouter's; without, OpenRouter's only."""
+    if USING_COHERE:
+        return MODELS
+    default = next((label for m, label in MODELS if m == OPENROUTER_MODEL), OPENROUTER_MODEL)
+    return [["", default.replace("(OpenRouter)", "(OpenRouter, default)")]] + \
+        [[m, label] for m, label in MODELS if "/" in m and m != OPENROUTER_MODEL]
+
+
+class OpenRouterError(ValueError):
+    """An OpenRouter refusal; status_code lets is_rate_limit() see a 429."""
+
+    def __init__(self, message: str, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def _has_image(messages: list[dict]) -> bool:
@@ -198,7 +224,7 @@ class OpenRouterClient:
                 if attempt == 0 and "mandatory" in res.text and model not in _MUST_REASON:
                     _MUST_REASON.add(model)
                     continue
-                raise ValueError(f"OpenRouter {model}: {res.status_code} {res.text[:300]}")
+                raise OpenRouterError(f"OpenRouter {model}: {res.status_code} {res.text[:300]}", res.status_code)
             data = res.json()
             if "error" in data:
                 raise ValueError(f"OpenRouter {model}: {data['error'].get('message', data['error'])}")
@@ -1812,7 +1838,7 @@ def _openrouter_round(model: str, messages: list[dict], budget: int, max_tokens:
                 if attempt == 0 and "mandatory" in error and model not in _MUST_REASON:
                     _MUST_REASON.add(model)
                     continue
-                raise ValueError(f"OpenRouter {model}: {res.status_code} {error}")
+                raise OpenRouterError(f"OpenRouter {model}: {res.status_code} {error}", res.status_code)
             by_index: dict[int, dict] = {}
             for line in res.iter_lines():
                 if not line.startswith("data: ") or line == "data: [DONE]":
@@ -1838,7 +1864,7 @@ def _openrouter_round(model: str, messages: list[dict], budget: int, max_tokens:
 
 
 class Brain:
-    """One head's side of the conversation with the chat model (Command A+). Others' lines come in
+    """One head's side of the conversation with the chat model (Command A+, or OpenRouter's). Others' lines come in
     as user messages prefixed with who said them; this head's own lines are the
     assistant messages. A reply is generated against the history plus any
     `pending` lines, and only remembered once it has actually been spoken, so

@@ -380,7 +380,7 @@
         <input type="text" id="scenarioTitle" maxlength="40"></label>
       <label style="display:block;margin-top:8px"><span class="field-label">What every head is told</span>
         <textarea id="scenarioPrompt" rows="4" style="min-height:90px" spellcheck="true"
-          placeholder="e.g. You're on a table at Cohere's booth at a developer conference. People stopping by are engineers; show off, and keep it to a minute each."></textarea></label>
+          placeholder="e.g. You're on a table at a maker faire. People stopping by are curious kids and their parents; show off, and keep it to a minute each."></textarea></label>
       <div class="row"><button id="saveScenario">Save</button></div>
     </div>
     <div class="row">
@@ -579,9 +579,9 @@
     <div class="admin-only">
       <h3 class="char-section-title">Model</h3>
       <select id="charModel" style="width:auto"></select>
-      <p class="hint">What they think with for everyday lines. Cohere's run on the Cohere key; the others go
-        through OpenRouter (billed there) and take a little longer to start talking. Deep thinking, scenes
-        and the rest stay on Cohere.</p>
+      <p class="hint">What they think with for everyday lines. Cohere models need COHERE_API_KEY; the others go
+        through OpenRouter (OPENROUTER_API_KEY, billed there). Deep thinking, scenes and the rest use the
+        server's default model.</p>
     </div>
 
     <h3 class="char-section-title">Voice <span class="hint">(optional)</span></h3>
@@ -713,7 +713,7 @@
   <section data-tab="characters" id="knowledgeSec">
     <h2>Shared knowledge</h2>
     <textarea id="knowledgeText" rows="6" spellcheck="true"
-              placeholder="- Cohere's mission is to do whatever it takes to scale intelligence and serve humanity."></textarea>
+              placeholder="- The workshop is open Saturdays from ten to four."></textarea>
     <div class="row"><button id="saveKnowledge">Save</button></div>
     <p class="hint">Every head knows this, whatever its character, and so does the hive mind. Facts, one per
       line, work best; they use them when it fits. Applies from the next line. Each scenario (on the Show tab)
@@ -1386,8 +1386,8 @@ function renderHome(s) {
      "Give one a face from a photo, so it can go on the Stage or into a Meet.", "characters"],
     [s.people_ready, "People is set up", "Who may log in, and guests making their own characters.", "people"],
     [s.search_key, "Web search", "Add TAVILY_API_KEY to server/.env.", ""],
-    [!s.health || s.health.cohere.ok, "Cohere is working",
-     s.health ? s.health.cohere.note + ": the log has the details." : "", "server"],
+    [!s.health || s.health.model.ok, "The language model is working",
+     s.health ? s.health.model.note + ": the log has the details." : "", "server"],
   ];
   const list = $("setup");
   list.replaceChildren();

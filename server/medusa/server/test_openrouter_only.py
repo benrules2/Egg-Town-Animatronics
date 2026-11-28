@@ -104,6 +104,38 @@ class OpenRouterChat(unittest.TestCase):
             self.client.chat(model=pipeline.CHAT_MODEL, messages=[{"role": "user", "content": "hi"}])
 
 
+class ModelChoices(unittest.TestCase):
+    def tearDown(self):
+        pipeline.USING_COHERE = True
+
+    def test_with_cohere_everything_is_offered(self):
+        pipeline.USING_COHERE = True
+        self.assertEqual(pipeline.model_choices(), pipeline.MODELS)
+
+    def test_without_cohere_no_cohere_models_are_offered(self):
+        pipeline.USING_COHERE = False
+        choices = pipeline.model_choices()
+        self.assertEqual(choices[0][0], "")
+        self.assertIn("OpenRouter, default", choices[0][1])
+        self.assertTrue(all("/" in m for m, _ in choices[1:]))
+        self.assertNotIn("Cohere", " ".join(label for _, label in choices))
+        self.assertNotIn(pipeline.OPENROUTER_MODEL, [m for m, _ in choices])
+
+    def test_make_client_records_which(self):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "o"}, clear=True):
+            pipeline.make_client()
+        self.assertFalse(pipeline.USING_COHERE)
+
+
+class RateLimits(unittest.TestCase):
+    def test_openrouter_429_counts_as_a_rate_limit(self):
+        client = pipeline.OpenRouterClient("o")
+        with patch.object(pipeline.httpx, "post", lambda *a, **k: Response(429, text="rate limited")):
+            with self.assertRaises(pipeline.OpenRouterError) as err:
+                client.chat(model=pipeline.CHAT_MODEL, messages=[{"role": "user", "content": "hi"}])
+        self.assertTrue(pipeline.is_rate_limit(err.exception))
+
+
 class BrainWithoutCohere(unittest.TestCase):
     def test_default_model_is_answered_by_openrouter(self):
         used = []
