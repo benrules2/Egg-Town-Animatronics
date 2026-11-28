@@ -11,3 +11,4 @@
 torch==2.8.0+cu128
 torchaudio==2.8.0+cu128
 omnivoice==0.2.1
+faster-whisper>=1.1  # --stt whisper: local speech-to-text off a Mac

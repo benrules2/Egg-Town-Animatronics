@@ -497,15 +497,19 @@ def load_ai(args):
     except ValueError as e:
         raise SystemExit(str(e))
     client = pipeline.make_client()
+    args.stt = args.stt or pipeline.default_stt(pipeline.APPLE_SILICON, pipeline.has_cohere(client))
     if args.stt == "cohere" and not pipeline.has_cohere(client):
-        raise SystemExit("speech-to-text here is Cohere Transcribe, which needs COHERE_API_KEY; "
-                         "without it, run on Apple silicon (--stt local, Parakeet)")
-    transcribe = pipeline.LocalTranscriber() if args.stt == "local" else pipeline.Transcriber(client)
+        raise SystemExit("--stt cohere needs COHERE_API_KEY; without it use --stt whisper "
+                         "(or --stt local on Apple silicon)")
+    if args.stt == "local" and not pipeline.APPLE_SILICON:
+        raise SystemExit("--stt local runs Parakeet on MLX, which needs Apple silicon; use --stt whisper or cohere")
+    log.info("speech-to-text: %s", {"local": "Parakeet (local)", "cohere": "Cohere Transcribe",
+                                    "whisper": "Whisper (local)"}[args.stt])
+    transcribe = {"local": pipeline.LocalTranscriber, "whisper": pipeline.WhisperTranscriber,
+                  "cohere": lambda: pipeline.Transcriber(client)}[args.stt]()
     pipeline.load_vad()  # now, not on the first thing anyone says
     log.info("default persona %r, voice %r", settings.values["persona"],
              settings.values["voice"] or "(invented)")
-    if args.stt == "local" and not pipeline.APPLE_SILICON:
-        raise SystemExit("--stt local runs Parakeet on MLX, which needs Apple silicon; use --stt cohere")
     import threading
     import relay
     threading.Thread(target=relay.warmup, daemon=True, name="chorus-warmup").start()
@@ -564,7 +568,7 @@ def load_ai(args):
         web_search_tool=lambda: pipeline.web_search_tool() if settings.values.get("web_search") else {},
         python_tool=lambda: pipeline.python_tool(sandbox.run_python) if sandbox.ready() else {},
         log_tool=lambda: pipeline.log_tool(read_log),
-        local_stt=args.stt == "local",
+        local_stt=args.stt in ("local", "whisper"),
         voice=pipeline.load_voice(args.tts),
         tts_rate=pipeline.TTS_RATE,
     )
@@ -666,10 +670,11 @@ async def main():
     p.add_argument("--ai", action="store_true",
                    help="answer for real: speech-to-text -> Command A+ -> OmniVoice; several "
                         "heads share one room and can talk to each other")
-    p.add_argument("--stt", choices=["local", "cohere"], default="local" if apple_silicon else "cohere",
-                   help="speech-to-text: Parakeet on this Mac (free, ~0.1s; Apple silicon only) or "
-                        "Cohere Transcribe (API, counts against the key's monthly limit). Default: "
-                        "local on Apple silicon, else cohere")
+    p.add_argument("--stt", choices=["local", "whisper", "cohere"], default=None,
+                   help="speech-to-text: local = Parakeet on this Mac (free, ~0.1s; Apple silicon only); "
+                        "whisper = Whisper locally via faster-whisper (free; NVIDIA GPU, else CPU); "
+                        "cohere = Cohere Transcribe (API, needs COHERE_API_KEY). Default: local on "
+                        "Apple silicon, else cohere with a Cohere key, else whisper")
     p.add_argument("--tts", choices=["mlx", "torch"], default="mlx" if apple_silicon else "torch",
                    help="OmniVoice backend: mlx (Apple silicon) or torch (PyTorch, for an NVIDIA "
                         "GPU). Default: mlx on Apple silicon, else torch")

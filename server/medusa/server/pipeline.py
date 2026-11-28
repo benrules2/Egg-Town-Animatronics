@@ -4,8 +4,8 @@ Cohere Transcribe) -> Command A+ -> OmniVoice.
 
 Needs COHERE_API_KEY or OPENROUTER_API_KEY (Cohere if both are set). OmniVoice
 runs locally: through MLX on Apple silicon (requirements-mlx.txt), or as the original PyTorch model on an NVIDIA GPU
-(requirements-cuda.txt). Local Parakeet speech-to-text is MLX only; elsewhere
-speech-to-text is Cohere Transcribe.
+(requirements-cuda.txt). Speech-to-text: Parakeet locally on Apple silicon (MLX),
+Cohere Transcribe, or Whisper locally (faster-whisper); see default_stt().
 """
 
 import functools
@@ -397,6 +397,70 @@ class LocalTranscriber:
             return ""
         text = self.raw(pcm, rate)
         return "" if is_noise(text) else text
+
+
+# Local Whisper (--stt whisper): faster-whisper, on an NVIDIA GPU if there is
+# one, else the CPU. The default speech-to-text off a Mac when there's no
+# Cohere key. WHISPER_MODEL overrides the model.
+WHISPER_GPU_MODEL = "large-v3-turbo"
+WHISPER_CPU_MODEL = "small.en"
+
+
+class WhisperTranscriber:
+    """Same interface as Transcriber, but runs Whisper locally (faster-whisper)."""
+
+    def __init__(self, language: str = "en"):
+        try:
+            import ctranslate2
+            from faster_whisper import WhisperModel
+        except ImportError:
+            raise SystemExit("--stt whisper needs faster-whisper: pip install faster-whisper "
+                             "(it's in requirements-cuda.txt)") from None
+        self.language = language
+        self.lock = threading.Lock()
+        model = None
+        if ctranslate2.get_cuda_device_count() > 0:
+            name = os.getenv("WHISPER_MODEL") or WHISPER_GPU_MODEL
+            try:
+                model = WhisperModel(name, device="cuda", compute_type="float16")
+                where = "GPU"
+            except Exception as e:  # CUDA libraries it can't load: the CPU still works
+                log.warning("Whisper couldn't use the GPU (%s); using the CPU", e)
+        if model is None:
+            name = os.getenv("WHISPER_MODEL") or WHISPER_CPU_MODEL
+            model = WhisperModel(name, device="cpu", compute_type="int8")
+            where = "CPU"
+        log.info("local speech-to-text: Whisper %s on the %s", name, where)
+        self.model = model
+        # The first run is slow; pay it now.
+        self.raw(b"\0" * 32000, 16000)
+
+    def raw(self, pcm: bytes, rate: int) -> str:
+        audio = np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
+        # The Atom Echo mic sits at a DC offset.
+        audio -= audio.mean() if len(audio) else 0
+        if rate != 16000:
+            audio = resample_poly(audio, 16000, rate).astype(np.float32)
+        with self.lock:
+            # Greedy, no carried-over text: each utterance stands alone, and
+            # Silero (has_voice) has already thrown out the noise.
+            segments, _ = self.model.transcribe(audio, language=self.language, beam_size=1,
+                                                condition_on_previous_text=False, without_timestamps=True)
+            return "".join(seg.text for seg in segments).strip()
+
+    def __call__(self, pcm: bytes, rate: int) -> str:
+        if not has_voice(pcm, rate):
+            return ""
+        text = self.raw(pcm, rate)
+        return "" if is_noise(text) else text
+
+
+def default_stt(apple_silicon: bool, cohere_key: bool) -> str:
+    """Speech-to-text that works here with no flags: Parakeet on a Mac, Cohere
+    Transcribe with a Cohere key, otherwise Whisper locally."""
+    if apple_silicon:
+        return "local"
+    return "cohere" if cohere_key else "whisper"
 
 
 def persona_bio(persona_text: str, limit: int = 380) -> str:

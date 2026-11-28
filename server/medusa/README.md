@@ -47,14 +47,20 @@ it's ready when it logs `config page at http://localhost:8080`.
 
 In `server/.env`, `--ai` needs `COHERE_API_KEY` or `OPENROUTER_API_KEY`:
 - **Cohere** (`COHERE_API_KEY`): Command A+ replies, and Cohere Transcribe for
-  speech-to-text. Off Apple silicon this is the only speech-to-text, so an
-  NVIDIA machine needs it.
+  speech-to-text off a Mac.
 - **OpenRouter only** (`OPENROUTER_API_KEY`, no Cohere key): replies from GLM
   4.7 Flash (GLM 5.3 Flash when there's a picture; change them with
-  `OPENROUTER_MODEL` / `OPENROUTER_VISION_MODEL`), speech-to-text locally with
-  Parakeet. Needs a Mac with Apple silicon.
+  `OPENROUTER_MODEL` / `OPENROUTER_VISION_MODEL`), and speech-to-text locally.
 - **Both**: Cohere by default, and any character can pick an OpenRouter model
   on the config page. OpenRouter also powers printing new heads.
+
+Speech-to-text (`--stt`); with no flag it picks one that works on your machine:
+
+| `--stt` | What | Where | Default when |
+|---|---|---|---|
+| `local` | Parakeet, on the Mac (free, ~0.1 s) | Apple silicon | on a Mac |
+| `cohere` | Cohere Transcribe (API) | anywhere, needs `COHERE_API_KEY` | not a Mac, Cohere key set |
+| `whisper` | Whisper via faster-whisper (free): `large-v3-turbo` on an NVIDIA GPU, `small.en` on the CPU; `WHISPER_MODEL` to change | anywhere (in `requirements-cuda.txt`; on a Mac `pip install faster-whisper`) | not a Mac, no Cohere key |
 
 Optional: `TAVILY_API_KEY` (web search) and the People settings described in
 `server/people.py`. `.env` is gitignored.
