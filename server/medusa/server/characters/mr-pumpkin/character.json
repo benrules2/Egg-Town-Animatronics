@@ -1,8 +1,0 @@
-{
-  "title": "Mr Pumpkin",
-  "voice": "",
-  "stage": true,
-  "shared": false,
-  "backstage": false,
-  "model": "z-ai/glm-5.3-flash"
-}
