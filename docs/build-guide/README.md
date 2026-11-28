@@ -110,8 +110,6 @@ That parts you will need are:
 
 If you open the Atom up, you'll see the speaker wires quite obviously. Simply pull those off, and solder on two new wires off the positive and negative terminals:
 
-![atom echo soldered wires](atom-echo-soldered-wires.jpg)
-
 ![atom echo speaker wires soldered](atom-echo-speaker-wires-soldered.jpg)
 
 Then connecting these new extended wires to you 4 Ohm speaker will give much louder sound!
