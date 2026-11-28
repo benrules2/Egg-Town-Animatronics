@@ -1,4 +1,4 @@
-"""Brain.chunks cleanup on lines Command A+ actually produced (dry runs, 2026-10-29)."""
+"""Brain.chunks cleanup on lines a chat model actually produced (dry runs, 2026-10-29)."""
 
 import unittest
 from unittest import mock

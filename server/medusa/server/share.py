@@ -1,6 +1,6 @@
 """Something a person shows the heads from the web page ("what do you think of
 this?"): a photo, a document or a web page, turned into what a model can read.
-An image stays an image (Command A+ can see); everything else becomes text.
+An image stays an image (the chat model can see); everything else becomes text.
 pipeline.describe_share writes it up for the heads.
 """
 

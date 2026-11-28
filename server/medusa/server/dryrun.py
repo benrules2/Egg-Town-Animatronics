@@ -6,7 +6,7 @@ For tuning the dialogue.
     python dryrun.py chat "the best food in Toronto"
     python dryrun.py scene "a heist" --heads max alex --cut-after 5
 
-Each line is one Command A+ call; it paces itself to stay under the per-minute
+Each line is one chat-model call; it paces itself to stay under the per-minute
 chat limit.
 """
 

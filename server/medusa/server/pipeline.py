@@ -41,10 +41,10 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 TRANSCRIBE_MODEL = "cohere-transcribe-03-2026"
 # Local speech-to-text (--stt local): free, no quota, ~0.1s per utterance.
 LOCAL_STT_MODEL = "mlx-community/parakeet-tdt-0.6b-v3"
-# Command A+: faster than Command A+ and better in character (2026-10-29).
-# It sees images too, so the Stage share and the camera use it as well.
-CHAT_MODEL = "command-a-plus-05-2026"
+# Command A+: Cohere's default with a Cohere key. It sees images too, so the
+# Stage share and the camera use it as well.
 COMMAND_A_PLUS = "command-a-plus-05-2026"
+CHAT_MODEL = COMMAND_A_PLUS
 # Small and quick (~0.2s): decides whether another head should reply at all.
 JUDGE_MODEL = "command-r7b-12-2024"
 TTS_MODEL = "mlx-community/OmniVoice-bf16"
@@ -66,15 +66,15 @@ DEEP_THINKING_BUDGET = 1500
 # What a character can talk with (the Characters tab), [id, label]: Cohere's
 # models on the Cohere key, anything with a "/" through OpenRouter. First
 # words in seconds, measured 2026-10-27 on a one-line reply: Command A+ 0.3,
-# Command A+ 0.3-0.5, GLM 4.7 Flash 0.3 (one 11s stall), DeepSeek V4.1 Flash
+# GLM 4.7 Flash 0.3 (one 11s stall), DeepSeek V4.1 Flash
 # 0.35-1.0, GLM 5.3 Flash 0.5-0.75, gpt-oss-120b 0.4-1.4, Qwen 3.7 Flash 0.75-1.2.
-MODELS = [["", "Command A+ (Cohere, default)"], [COMMAND_A_PLUS, "Command A+ (Cohere)"],
+MODELS = [["", "Command A+ (Cohere, default)"],
           ["z-ai/glm-5.3-flash", "GLM 5.3 Flash (OpenRouter)"], ["z-ai/glm-4.7-flash", "GLM 4.7 Flash (OpenRouter)"],
           ["deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash (OpenRouter)"],
           ["qwen/qwen3.7-flash", "Qwen 3.7 Flash (OpenRouter)"], ["openai/gpt-oss-120b", "gpt-oss-120b (OpenRouter)"]]
-# The ones that take images (both Cohere models, checked; OpenRouter's
+# The ones that take images (Command A+, checked; OpenRouter's
 # input_modalities for the rest): they see the camera's frames themselves.
-VISION_MODELS = {CHAT_MODEL, COMMAND_A_PLUS, "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "qwen/qwen3.7-flash"}
+VISION_MODELS = {COMMAND_A_PLUS, "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "qwen/qwen3.7-flash"}
 # A head that can see gets the camera's latest frame in its conversation every
 # this many lines; only the newest one in its history is sent.
 GLANCE_EVERY = 5
@@ -107,7 +107,7 @@ REASONING_START = re.compile(r"^\W*(the user|user |we need|we must|we should|let
 REASONING_ANYWHERE = re.compile(
     r"\b(we need to (respond|reply|answer|say)|respond as [a-z]+|the user (wants|asks|said)|"
     r"private note|my next line|in character as|"
-    # Command A+ plans its line out loud: "...maybe point out that dogs... Keep it
+    # Some models plan their line out loud: "...maybe point out that dogs... Keep it
     # short, one or two sentences, start with "Ahoy"... Let's craft: Ahoy, Theo..."
     r"let'?s craft|keep it (short|brief)|one or two (short )?sentences|maybe (point out|mention|reference))\b",
     re.IGNORECASE)

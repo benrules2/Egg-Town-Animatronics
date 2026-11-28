@@ -8,7 +8,7 @@ Google Meet, or tell you what they think of a photo.
 A head streams its mic over a WebSocket (`/ws`, port 8765). The server works
 out when someone has finished speaking, then with `--ai`:
 
-    speech-to-text  ->  Command A+ (Cohere)  ->  OmniVoice TTS  ->  back to the head
+    speech-to-text  ->  chat model (Cohere or OpenRouter)  ->  OmniVoice TTS  ->  back to the head
 
 It runs on your own computer (Linux or WSL2 with an NVIDIA GPU, or an Apple
 silicon Mac). Heads on the same WiFi find it by themselves over mDNS, and the
