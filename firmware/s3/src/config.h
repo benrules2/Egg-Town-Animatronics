@@ -3,9 +3,9 @@
 // All pins and tuning values in one place.
 
 // --- Pins (echo-s3 board) ---
-// Jaw servo: header S1.
+// Jaw servo: header S1 (J4 on the silkscreen).
 constexpr int JAW_PIN = 10;
-// Eye servo: header S2. (S3 = GPIO12, S4 = GPIO13 are free for more servos.)
+// Eye servo: header S2 (J5). (S3/J6 = GPIO12, S4/J7 = GPIO13 are free for more servos.)
 constexpr int EYES_PIN = 11;
 // BOOT button: GPIO0, active low. It's also the chip's boot-mode pin, so it
 // can't be held while powering on (that enters the USB flashing mode instead).

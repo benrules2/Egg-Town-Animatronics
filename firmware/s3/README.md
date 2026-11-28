@@ -2,7 +2,7 @@
 
 The same firmware as `../atom/` (Atom Echo), built for the custom
 **echo-s3** board: ESP32-S3-WROOM-1-N16R8, ICS-43434
-I2S mic, MAX98357A 3W amp, servo headers S1–S4 on 5V.
+I2S mic, MAX98357A 3W amp, servo headers S1–S4 on 5V (J4–J7 on the silkscreen).
 
 ```bash
 cd s3
@@ -18,7 +18,7 @@ pio run -t upload && pio device monitor
 
 | | Atom Echo | echo-s3 |
 |---|---|---|
-| Jaw / eye servos | G21 / G25 | **S1 / S2** headers (GPIO10 / GPIO11), plus S3/S4 free |
+| Jaw / eye servos | G21 / G25 | **S1 / S2** headers, **J4 / J5** on the silkscreen (GPIO10 / GPIO11), plus S3/S4 (J6/J7) free. Pins: G, +, S from the label |
 | Servo power | 5V pin on the Echo | 5V rail with a 470 µF bulk cap; use a 5V/3A USB-C supply |
 | Mic | SPM1423 PDM on the speaker's clock | ICS-43434 I2S on its own pins (I2S1) |
 | Speaker | NS4168 | MAX98357A, switched off (GPIO8) whenever it isn't speaking |

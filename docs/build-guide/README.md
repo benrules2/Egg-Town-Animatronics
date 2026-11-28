@@ -213,11 +213,13 @@ Here is how I wire into this custom PCB:
 
 | | Atom Echo | Custom board |
 | --- | --- | --- |
-| Jaw servo | G21 | S1 header (GPIO10) |
-| Eye servo | G25 | S2 header (GPIO11) |
-| Spare servo headers | none | S3 and S4 |
+| Jaw servo | G21 | J4 (GPIO10) |
+| Eye servo | G25 | J5 (GPIO11) |
+| Spare servo headers | none | J6 and J7 |
 | Power | Atom's USB + external 5V for the servos | One 5V / 3A USB-C supply |
 | Speaker | Soldered onto the Atom's speaker pads | Plugs into J2 (SPK) |
+
+Each servo header has three pins, marked on the board: **G** (ground, brown wire) nearest the J label, then **+** (5V, red), then **S** (signal, orange). The firmware calls J4 to J7 "S1" to "S4".
 
 ### Custom Board Firmware
 
