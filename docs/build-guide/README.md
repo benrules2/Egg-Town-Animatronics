@@ -242,6 +242,36 @@ Wifi setup for the custom board is on by default when no network is known, or ca
 
 _Not written yet. For now, follow [`server/medusa/README.md`](../../server/medusa/README.md) for the full server, or [`server/starter/README.md`](../../server/starter/README.md) for the simple one._
 
+### Creating a Character
+
+A fresh server comes with one character, Robot. To make your own, open the config page (`http://localhost:8080`), go to the **Characters** tab and click **New character**. Here's one being built from start to finish: Werlitzer-Tron, a grumpy piano robot.
+
+**1. Who they are.** Give them a name and a one-line description, then press **Generate**. The model writes a full personality: who they are, how they talk, their quirks. You can edit it by hand afterwards, and changes apply from their next line. This is also where you pick which model they think with.
+
+![Describing a character and generating its personality](character-01-describe.gif)
+
+**2. A voice (optional).** Choose **Describe a voice**, type what it should sound like, and press **Make it**. OmniVoice invents a voice to match, and **Hear it** plays it back. If it's not quite right, press **Another one** or change the words. The voice is saved with the character.
+
+![Describing a voice for OmniVoice](character-02-voice.gif)
+
+**3. A face (optional).** Upload a photo or use the webcam. The background is removed and the head cut out for you. Then drag the box over the eyes and eyebrows. Only what's inside the box changes between expressions, and on a printed head it becomes the eye window.
+
+![Uploading a photo and lining up the eye window](character-03-photo.gif)
+
+**4. The expressions.** Press **Generate closed & surprised eyes**, and in a minute or two you get the blink, surprised and spare frames to go with the resting face. If one comes out wrong, **Generate again**, or upload your own.
+
+![Generating the blink and surprised expressions](character-04-expressions.gif)
+
+**5. The mouth, printing and saving.** **Fit the mouth to the jaw** sets where the face splits so the lower half drops open as the character talks. For a physical head, set your tube's diameter and press **Download print (PDF)**. Tick **On the stage** if you want them on screen too, then press **Save character**.
+
+![Fitting the mouth, printing and saving](character-05-mouth-and-save.gif)
+
+**6. On the stage.** A character with a face doesn't need a printed head to join in. Open the **Stage**, raise the curtain and allow the microphone, and they talk back through your computer, with blinking eyes and a moving jaw.
+
+![Werlitzer-Tron talking on the stage](character-06-stage.gif)
+
+To put a character in a physical head, pick it for that head on the **Heads** tab.
+
 ### Writing your own Server
 
 _Not written yet. See [`server/starter/README.md`](../../server/starter/README.md): fill in three methods in `my_pipeline.py`._
