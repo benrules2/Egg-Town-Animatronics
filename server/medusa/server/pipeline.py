@@ -2,8 +2,8 @@
 Cohere Transcribe) -> Command A+ -> OmniVoice.
 
 
-Needs COHERE_API_KEY. OmniVoice runs locally: through MLX on Apple silicon
-(requirements-mlx.txt), or as the original PyTorch model on an NVIDIA GPU
+Needs COHERE_API_KEY or OPENROUTER_API_KEY (Cohere if both are set). OmniVoice
+runs locally: through MLX on Apple silicon (requirements-mlx.txt), or as the original PyTorch model on an NVIDIA GPU
 (requirements-cuda.txt). Local Parakeet speech-to-text is MLX only; elsewhere
 speech-to-text is Cohere Transcribe.
 """
@@ -22,6 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.parse
+import types
 import urllib.request
 import wave
 from collections.abc import Callable, Iterable, Iterator
@@ -126,12 +127,86 @@ and units as words.
 HALLUCINATIONS = {"thank you", "thanks for watching", "you", "bye", "thank you very much"}
 
 
-def make_client() -> cohere.ClientV2:
+# Without a Cohere key, everything a Cohere model would have answered goes to
+# these OpenRouter models instead (OPENROUTER_MODEL / OPENROUTER_VISION_MODEL
+# override them): the quick one for lines and judgements, and one that can see
+# for anything with a picture in it.
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL") or "z-ai/glm-4.7-flash"
+OPENROUTER_VISION_MODEL = os.getenv("OPENROUTER_VISION_MODEL") or "z-ai/glm-5.3-flash"
+
+
+def make_client() -> "cohere.ClientV2 | OpenRouterClient":
+    """Cohere if COHERE_API_KEY is set; otherwise OpenRouter, which then needs
+    OPENROUTER_API_KEY. One of the two is required for --ai."""
     key = os.getenv("COHERE_API_KEY")
-    if not key:
-        raise SystemExit("--ai needs COHERE_API_KEY set")
-    # The SDK's default timeout is 300s; far too long for someone waiting on a reply.
-    return cohere.ClientV2(key, timeout=15, log_warning_experimental_features=False)
+    if key:
+        # The SDK's default timeout is 300s; far too long for someone waiting on a reply.
+        return cohere.ClientV2(key, timeout=15, log_warning_experimental_features=False)
+    router_key = os.getenv("OPENROUTER_API_KEY")
+    if not router_key:
+        raise SystemExit("--ai needs COHERE_API_KEY or OPENROUTER_API_KEY set (in server/.env)")
+    log.info("no COHERE_API_KEY: replies through OpenRouter (%s; %s for pictures)",
+             OPENROUTER_MODEL, OPENROUTER_VISION_MODEL)
+    return OpenRouterClient(router_key)
+
+
+def has_cohere(client) -> bool:
+    return isinstance(client, cohere.ClientV2)
+
+
+def _has_image(messages: list[dict]) -> bool:
+    return any(isinstance(m.get("content"), list) and any(isinstance(c, dict) and c.get("type") == "image_url"
+                                                          for c in m["content"]) for m in messages)
+
+
+def _json_only(text: str) -> str:
+    """Some OpenRouter models wrap JSON in a code fence or a sentence: keep
+    just the object, which is what the callers json.loads."""
+    start, end = text.find("{"), text.rfind("}")
+    return text[start:end + 1] if start != -1 and end > start else text
+
+
+class OpenRouterClient:
+    """Stands in for cohere.ClientV2 when there's no Cohere key: the same
+    chat(...) the helpers below call, with the reply in the same shape
+    (res.message.content[i].type / .text). A Cohere model name is answered by
+    OPENROUTER_MODEL, or OPENROUTER_VISION_MODEL when there's a picture.
+    Speech-to-text isn't here: without Cohere it's Parakeet (--stt local)."""
+
+    def __init__(self, key: str):
+        self.key = key
+
+    def chat(self, model: str, messages: list[dict], max_tokens: int = 400, temperature: float | None = None,
+             thinking: dict | None = None, response_format: dict | None = None, request_options=None, **_):
+        if "/" not in model:
+            model = OPENROUTER_VISION_MODEL if _has_image(messages) else OPENROUTER_MODEL
+        budget = (thinking or {}).get("token_budget", 0)
+        for attempt in range(2):
+            # As in _openrouter_round: reasoning off (or the least the model
+            # allows) for small budgets, real thinking for big ones.
+            if budget > THINKING_BUDGET * 4:
+                reasoning = {"max_tokens": budget}
+            else:
+                reasoning = {"effort": "minimal"} if model in _MUST_REASON else {"enabled": False}
+            body = {"model": model, "messages": messages, "max_tokens": max_tokens, "reasoning": reasoning}
+            if temperature is not None:
+                body["temperature"] = temperature
+            if response_format:
+                body["response_format"] = {"type": "json_object"}
+            res = httpx.post(OPENROUTER_URL, json=body, timeout=15, headers={"Authorization": f"Bearer {self.key}"})
+            if res.status_code != 200:
+                if attempt == 0 and "mandatory" in res.text and model not in _MUST_REASON:
+                    _MUST_REASON.add(model)
+                    continue
+                raise ValueError(f"OpenRouter {model}: {res.status_code} {res.text[:300]}")
+            data = res.json()
+            if "error" in data:
+                raise ValueError(f"OpenRouter {model}: {data['error'].get('message', data['error'])}")
+            text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+            if response_format:
+                text = _json_only(text)
+            return types.SimpleNamespace(message=types.SimpleNamespace(
+                content=[types.SimpleNamespace(type="text", text=text)]))
 
 
 # The SDK retries rate-limit errors on its own, multiplying the requests that
@@ -1772,6 +1847,10 @@ class Brain:
         character's own unless given."""
         model = model or self.model() or CHAT_MODEL
         cohere_model = "/" not in model
+        if cohere_model and not has_cohere(self.client):
+            # No Cohere key: a Cohere model (the default, or the deep thinker)
+            # is answered by OpenRouter's, one that can see when the camera's on.
+            model, cohere_model = (OPENROUTER_VISION_MODEL if self.view() else OPENROUTER_MODEL), False
         sees = model in VISION_MODELS
         if sees and (pending or self.history and self.history[-1]["role"] == "user"):
             if any(who in ("Human", None) and LOOK_CALL.search(text) for who, text in pending):

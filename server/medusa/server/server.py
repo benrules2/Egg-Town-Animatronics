@@ -10,7 +10,8 @@ with --ai a real answer: speech-to-text (Parakeet locally, or Cohere Transcribe)
     python server.py --echo           # plays back what it heard
     python server.py --reply hi.wav   # 16-bit mono WAV, any sample rate
     python server.py --ai             # talks back (needs requirements-mlx.txt or
-                                      # requirements-cuda.txt, and COHERE_API_KEY)
+                                      # requirements-cuda.txt, and COHERE_API_KEY or
+                                      # OPENROUTER_API_KEY)
 
 In --ai mode a config page for persona and voice is served on --web-port
 (default http://localhost:8080, on this computer only; see --web-host).
@@ -496,6 +497,9 @@ def load_ai(args):
     except ValueError as e:
         raise SystemExit(str(e))
     client = pipeline.make_client()
+    if args.stt == "cohere" and not pipeline.has_cohere(client):
+        raise SystemExit("speech-to-text here is Cohere Transcribe, which needs COHERE_API_KEY; "
+                         "without it, run on Apple silicon (--stt local, Parakeet)")
     transcribe = pipeline.LocalTranscriber() if args.stt == "local" else pipeline.Transcriber(client)
     pipeline.load_vad()  # now, not on the first thing anyone says
     log.info("default persona %r, voice %r", settings.values["persona"],

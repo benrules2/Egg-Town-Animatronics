@@ -35,7 +35,7 @@ git clone https://github.com/benrules2/Egg-Town-Animatronics.git egg-town-animat
 cd egg-town-animatronics/server/medusa
 python -m venv .venv
 .venv/bin/pip install -r requirements-cuda.txt
-cp server/.env.example server/.env    # then fill in COHERE_API_KEY
+cp server/.env.example server/.env    # then fill in COHERE_API_KEY or OPENROUTER_API_KEY
 ./run.sh
 ```
 
@@ -45,9 +45,19 @@ Check the GPU is visible with
 The first start downloads OmniVoice (about 3.3 GB) into `~/.cache/huggingface`;
 it's ready when it logs `config page at http://localhost:8080`.
 
-In `server/.env`, `COHERE_API_KEY` is needed for `--ai`. Optional:
-`TAVILY_API_KEY` (web search), `OPENROUTER_API_KEY` (printing new heads), and
-the People settings described in `server/people.py`. `.env` is gitignored.
+In `server/.env`, `--ai` needs `COHERE_API_KEY` or `OPENROUTER_API_KEY`:
+- **Cohere** (`COHERE_API_KEY`): Command A+ replies, and Cohere Transcribe for
+  speech-to-text. Off Apple silicon this is the only speech-to-text, so an
+  NVIDIA machine needs it.
+- **OpenRouter only** (`OPENROUTER_API_KEY`, no Cohere key): replies from GLM
+  4.7 Flash (GLM 5.3 Flash when there's a picture; change them with
+  `OPENROUTER_MODEL` / `OPENROUTER_VISION_MODEL`), speech-to-text locally with
+  Parakeet. Needs a Mac with Apple silicon.
+- **Both**: Cohere by default, and any character can pick an OpenRouter model
+  on the config page. OpenRouter also powers printing new heads.
+
+Optional: `TAVILY_API_KEY` (web search) and the People settings described in
+`server/people.py`. `.env` is gitignored.
 
 On a Mac (Apple silicon): `pip install -r requirements-mlx.txt` instead.
 OmniVoice then runs through MLX and speech-to-text locally (Parakeet).
