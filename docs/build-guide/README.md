@@ -256,19 +256,19 @@ A fresh server comes with one character, Robot. To make your own, open the confi
 
 **3. A face (optional).** Upload a photo or use the webcam. The background is removed and the head cut out for you. Then drag the box over the eyes and eyebrows. Only what's inside the box changes between expressions, and on a printed head it becomes the eye window.
 
-![Uploading a photo and lining up the eye window](character-03-photo.gif)
+![Uploading a photo and lining up the eye window](character-03-photo.png)
 
 **4. The expressions.** Press **Generate closed & surprised eyes**, and in a minute or two you get the blink, surprised and spare frames to go with the resting face. If one comes out wrong, **Generate again**, or upload your own.
 
-![Generating the blink and surprised expressions](character-04-expressions.gif)
+![Generating the blink and surprised expressions](character-04-expressions.png)
 
 **5. The mouth, printing and saving.** **Fit the mouth to the jaw** sets where the face splits so the lower half drops open as the character talks. For a physical head, set your tube's diameter and press **Download print (PDF)**. Tick **On the stage** if you want them on screen too, then press **Save character**.
 
-![Fitting the mouth, printing and saving](character-05-mouth-and-save.gif)
+![Fitting the mouth, printing and saving](character-05-mouth-and-save.png)
 
 **6. On the stage.** A character with a face doesn't need a printed head to join in. Open the **Stage**, raise the curtain and allow the microphone, and they talk back through your computer, with blinking eyes and a moving jaw.
 
-![Werlitzer-Tron talking on the stage](character-06-stage.gif)
+![Werlitzer-Tron talking on the stage](character-06-stage.png)
 
 To put a character in a physical head, pick it for that head on the **Heads** tab.
 
