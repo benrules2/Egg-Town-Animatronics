@@ -1,4 +1,4 @@
-<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:82f2b17b5d5e42f9 -->
+<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:b46d017bd945c209 -->
 # An Animatronic Hello World
 
 > **Work in progress.** This is a draft of a [cyber-omelette](https://github.com/benrules2/cyber-omelette) post, shared early so
@@ -286,9 +286,7 @@ The creation flow goes something like this:
 	4. Adjust the mouth slider to fit the animated virtual personality
 	5. Save Character
 
-| <a href="character-02-config-home.jpg"><img src="character-02-config-home.jpg" width="160" alt="character 02 config home"></a> | <a href="character-03-characters-tab.jpg"><img src="character-03-characters-tab.jpg" width="160" alt="character 03 characters tab"></a> | <a href="character-04-who-they-are.jpg"><img src="character-04-who-they-are.jpg" width="160" alt="character 04 who they are"></a> | <a href="character-05-describe-voice.jpg"><img src="character-05-describe-voice.jpg" width="160" alt="character 05 describe voice"></a> | <a href="character-06-voice-made.jpg"><img src="character-06-voice-made.jpg" width="160" alt="character 06 voice made"></a> | <a href="character-07-photo-cut-out.jpg"><img src="character-07-photo-cut-out.jpg" width="160" alt="character 07 photo cut out"></a> | <a href="character-08-eye-window.jpg"><img src="character-08-eye-window.jpg" width="160" alt="character 08 eye window"></a> | <a href="character-09-expressions.jpg"><img src="character-09-expressions.jpg" width="160" alt="character 09 expressions"></a> | <a href="character-10-print-and-save.jpg"><img src="character-10-print-and-save.jpg" width="160" alt="character 10 print and save"></a> |
-|---|---|---|---|---|---|---|---|---|
-| Home page | Characters tab | 1. Name and personality | 2. Describe a voice | 2. Hear the voice | 3.1 Photo, cut out | 3.2 Eye window | 3.3 Expressions | 3.4–3.5 Mouth, print, save |
+![character steps](character-steps.jpg)
 
 ## Connecting to the Server
 
