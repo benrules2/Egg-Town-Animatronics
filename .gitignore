@@ -5,3 +5,9 @@ __pycache__/
 .pio/
 .env
 recordings/
+
+# Medusa: characters made in the app stay local; only Robot ships
+server/medusa/server/personas/*.txt
+!server/medusa/server/personas/robot.txt
+server/medusa/server/characters/
+server/medusa/*.mp3
