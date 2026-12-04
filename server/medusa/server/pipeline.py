@@ -2170,8 +2170,9 @@ def for_small_speaker(audio: np.ndarray, gain_db: float = 0.0) -> np.ndarray:
 _JOIN_MS = 10       # crossfade between the model's chunks of one sentence
 _FADE_IN_MS = 6     # into the first word
 _FADE_OUT_MS = 25   # out of the last word; tails ring a little after the filters
-_EDGE_GATE = 0.01   # under 1% of the peak (-40dB) the start or end is just noise
-_EDGE_KEEP_MS = 30  # of quiet kept before the first word and after the last
+_EDGE_GATE = 0.01   # under 1% of the peak (-40dB) the start is just noise
+_EDGE_KEEP_MS = 30  # of quiet kept before the first word
+_TAIL_PAD_MS = _FADE_OUT_MS  # silence added after the last word, for the fade-out
 
 
 def _ramp(n: int) -> np.ndarray:
@@ -2193,13 +2194,15 @@ def _join(chunks: list[np.ndarray], rate: int) -> np.ndarray:
 
 
 def _trim_edges(audio: np.ndarray, rate: int) -> np.ndarray:
-    """Cut dead air before the first word and after the last, keeping a little
-    so a soft start ("h", "f") isn't clipped. Leaves near-silent clips alone."""
+    """Cut dead air before the first word, keeping a little so a soft start
+    ("h", "f") isn't clipped, then add a little silence after the last word.
+    The end is never trimmed: words that trail off quietly (an "s", a breathy
+    vowel) fall under the gate and would be cut. The added silence lets the
+    fade-out run over nothing instead of over speech."""
     loud = np.flatnonzero(np.abs(audio) > _EDGE_GATE * max(1e-9, np.abs(audio).max()))
-    if len(loud) == 0:
-        return audio
-    keep = int(rate * _EDGE_KEEP_MS / 1000)
-    return audio[max(0, loud[0] - keep):loud[-1] + keep + 1]
+    if len(loud):
+        audio = audio[max(0, loud[0] - int(rate * _EDGE_KEEP_MS / 1000)):]
+    return np.concatenate([audio, np.zeros(int(rate * _TAIL_PAD_MS / 1000))])
 
 
 def _fade_edges(audio: np.ndarray, rate: int) -> np.ndarray:
