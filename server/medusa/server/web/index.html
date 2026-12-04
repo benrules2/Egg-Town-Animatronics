@@ -647,8 +647,8 @@
             <input type="range" id="winHeight" min="15" max="70" step="1"></label>
         </div>
         <div class="row" id="fitRow">
-          <button id="fitPlate">Fit the mouth to the jaw</button>
-          <button id="unfitPlate" hidden>Undo the fit</button>
+          <button id="fitPlate">Resize head for 3D printed dimensions</button>
+          <button id="unfitPlate" hidden>Undo the resize</button>
           <span id="fitState" class="hint" style="margin:0"></span></div>
         <p class="hint">Drag the box over the eyes and eyebrows. Only what's inside it changes between
           expressions; the face page marks it to cut out. Sizes are as printed. On the face plate, the box is
@@ -698,7 +698,8 @@
           </div>
         </div>
         <p class="hint">Set the mouth line just between the lips; the strip below it, as wide as the jaw,
-          drops open like a ventriloquist's dummy. On the stage, the character joins the room as a head of
+          drops open like a ventriloquist's dummy. It's only for the stage: a printed head's jaw is the
+          plate's notch. On the stage, the character joins the room as a head of
           its own, while a stage window has it open; its mouth and eyes move as it talks, blinks and gets
           surprised.</p></li>
     </ol>
@@ -1896,12 +1897,11 @@ $("printFit").value = loadPref("fit", "plate");
 const PLATE = { w: 134, h: 175, winW: 85.4, winH: 25.4, winBottom: 85.2, jawW: 73, jawH: 28 };
 const onPlate = () => $("printFit").value === "plate";
 
-// On the plate the eye window is the hole's shape, the head size follows from
-// it, and the jaw is the notch.
+// On the plate the eye window is the hole's shape and the head size follows
+// from it. (The stage's jaw is the mouth line and jaw width either way.)
 function renderFit() {
   $("winHeight").disabled = onPlate();
   $("headScaleRow").hidden = onPlate();
-  for (const id of ["mouthY", "jawW"]) $(id).closest("label").hidden = onPlate();
   $("fitRow").hidden = !onPlate();
 }
 renderFit();
@@ -2117,7 +2117,7 @@ $("fitPlate").onclick = async () => {
     const before = printing.unfitted || printing.src;
     const { image } = await api("POST", "/api/print/fit", { image: before, window: eyeWindow() });
     await swapHead("data:image/png;base64," + image, before);
-    $("fitState").textContent = "Stretched so the mouth opens on the jaw's top edge.";
+    $("fitState").textContent = "Resized for the printed plate: the mouth now opens on the jaw's top edge.";
   } catch (e) { $("fitState").textContent = ""; toast(e.message, true); }
   $("fitPlate").disabled = $("genEyes").disabled = false;
 };
@@ -2291,19 +2291,14 @@ const preview = { rig: null, key: "", building: false, again: false };
 $("mouthY").value = loadPref("mouthY", "55");
 $("jawW").value = loadPref("jawW", "50");
 
-// [x0, mouth y, x1] in the photo: the mouth line a share of the way from the
-// eye window down to the chin, the jaw a share of the eye window's width.
+// [x0, mouth y, x1] in the photo, for the stage: the mouth line a share of
+// the way from the eye window down to the chin, the jaw a share of the eye
+// window's width. Kept on the photo (the server checks).
 function jawLine() {
-  if (onPlate()) {
-    // The notch, kept on the photo (the server checks).
-    const { left, top, mm } = plateBox(), { naturalWidth: iw, naturalHeight: ih } = printing.img;
-    const cx = left + PLATE.w / 2 / mm, half = PLATE.jawW / 2 / mm;
-    return [Math.max(0, cx - half), Math.min(ih - 1, top + (PLATE.h - PLATE.jawH) / mm),
-            Math.min(iw, cx + half)].map(Math.round);
-  }
   const [x0, , x1, y1] = eyeWindow(), by1 = printing.bounds[3];
+  const { naturalWidth: iw, naturalHeight: ih } = printing.img;
   const y = y1 + (by1 - y1) * $("mouthY").value / 100, half = (x1 - x0) * $("jawW").value / 200, cx = (x0 + x1) / 2;
-  return [cx - half, y, cx + half].map(Math.round);
+  return [Math.max(0, cx - half), Math.min(ih - 1, y), Math.min(iw, cx + half)].map(Math.round);
 }
 
 // The rig is remade (the slow part: cutting out the background) only when the

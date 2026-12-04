@@ -94,11 +94,14 @@ class FaceRig {
   // Draws the head fitted into w x h of `g`: jaw 0..1 open, eyes "open",
   // "blink"/"closed" or "surprised", tilt in radians (about the chin).
   draw(g, w, h, { jaw = 0, eyes = "open", tilt = 0 } = {}) {
-    const scale = Math.min(w / this.w, h / (this.h + this.drop)) * 0.94;
+    // Room for the most any jaw could drop, so the head keeps its size and
+    // place wherever its mouth line is.
+    const room = this.h * JAW_DROP;
+    const scale = Math.min(w / this.w, h / (this.h + room)) * 0.94;
     const pic = this.poses[eyes] || this.poses.open;
     const [x0, y, x1] = this.jaw, drop = this.drop * Math.max(0, Math.min(1, jaw));
     g.save();
-    g.translate(w / 2, (h + (this.h + this.drop) * scale) / 2 - this.drop * scale);
+    g.translate(w / 2, (h + (this.h + room) * scale) / 2 - room * scale);
     g.rotate(tilt);
     g.scale(scale, scale);
     g.translate(-this.w / 2, -this.h);

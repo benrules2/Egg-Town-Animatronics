@@ -262,7 +262,7 @@ A fresh server comes with one character, Robot. To make your own, open the confi
 
 ![Generating the blink and surprised expressions](character-04-expressions.png)
 
-**5. The mouth, printing and saving.** **Fit the mouth to the jaw** sets where the face splits so the lower half drops open as the character talks. For a physical head, set your tube's diameter and press **Download print (PDF)**. Tick **On the stage** if you want them on screen too, then press **Save character**.
+**5. The mouth, printing and saving.** The **Mouth line** and **Jaw width** sliders set where the face splits, so the lower half drops open as the character talks on the stage. For a physical head on the face plate, press **Resize head for 3D printed dimensions** so the face fits the plate and its jaw (for a tube, set its diameter instead), then press **Download print (PDF)**. Tick **On the stage** if you want them on screen too, then press **Save character**.
 
 ![Fitting the mouth, printing and saving](character-05-mouth-and-save.png)
 
