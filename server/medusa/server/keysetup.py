@@ -222,34 +222,42 @@ def ask_in_browser(env_path: Path, host: str, port: int, open_browser: bool = Tr
     server.server_close()
 
 
-def provider_of(key: str) -> str:
-    """OpenRouter keys start sk-or-; Cohere's have no prefix."""
-    return "openrouter" if key.startswith("sk-or-") else "cohere"
+CHOICES = [("cohere", "Cohere", "https://dashboard.cohere.com/api-keys",
+            "Command A+ replies (and Cohere Transcribe speech-to-text off a Mac)"),
+           ("openrouter", "OpenRouter", "https://openrouter.ai/settings/keys",
+            "GLM, DeepSeek, Qwen or gpt-oss replies; speech-to-text stays local"),
+           (None, "None for now", "", "add one later in the browser, on the config page's port")]
 
 
 def ask_in_terminal(env_path: Path) -> bool:
-    """Asks for a key until one works, or Enter skips (the server then shows
-    the form in the browser). True if one was saved."""
-    print("\nMedusa needs a Cohere or OpenRouter API key for its replies.\n"
-          "  Cohere:     https://dashboard.cohere.com/api-keys\n"
-          "  OpenRouter: https://openrouter.ai/settings/keys\n"
-          f"It's saved to {env_path}. Press Enter to skip and add it in the browser instead.")
-    while True:
-        try:
-            key = getpass.getpass("API key (hidden as you paste): ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            return False
-        if not key:
-            return False
-        provider = provider_of(key)
-        problem = check_key(provider, key)
-        if problem:
-            print(f"  {problem}")
-            continue
-        save_key(env_path, PROVIDERS[provider], key)
-        print(f"  Saved as {PROVIDERS[provider]} ({key[:6]}...{key[-4:]}).")
-        return True
+    """A menu: Cohere, OpenRouter or none for now (the server then shows the
+    form in the browser). Asks for the chosen key until it works; an empty
+    key goes back to the menu. True if one was saved."""
+    print("\nMedusa needs an API key for its replies. Which one do you have?")
+    for i, (_, name, url, what) in enumerate(CHOICES, 1):
+        print(f"  {i}) {name}: {what}" + (f"\n     get one at {url}" if url else ""))
+    try:
+        while True:
+            pick = input(f"Choose 1-{len(CHOICES)}: ").strip()
+            if not (pick.isdigit() and 1 <= int(pick) <= len(CHOICES)):
+                continue
+            provider, name = CHOICES[int(pick) - 1][:2]
+            if provider is None:
+                return False
+            while True:
+                key = getpass.getpass(f"{name} API key (hidden as you paste; Enter to go back): ").strip()
+                if not key:
+                    break
+                problem = check_key(provider, key)
+                if problem:
+                    print(f"  {problem}")
+                    continue
+                save_key(env_path, PROVIDERS[provider], key)
+                print(f"  Saved as {PROVIDERS[provider]} in {env_path} ({key[:6]}...{key[-4:]}).")
+                return True
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
 
 
 if __name__ == "__main__":

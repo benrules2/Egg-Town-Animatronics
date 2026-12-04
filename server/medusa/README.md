@@ -45,9 +45,9 @@ The first start also downloads OmniVoice (about 3.3 GB) into
 `Medusa is ready: http://localhost:8080`.
 
 `--ai` needs `COHERE_API_KEY` or `OPENROUTER_API_KEY`, kept in `server/.env`.
-`run.sh` asks for one when neither is set; it tells them apart by OpenRouter's
-`sk-or-` prefix, checks the key and saves it. Press Enter there to add it in
-the browser instead: the server shows a form for it at http://localhost:8080.
+`run.sh` asks which one you have when neither is set (Cohere, OpenRouter, or
+none for now), checks the key and saves it. With none, the server shows a form
+for it in the browser at http://localhost:8080 instead.
 - **Cohere** (`COHERE_API_KEY`): Command A+ replies, and Cohere Transcribe for
   speech-to-text off a Mac.
 - **OpenRouter only** (`OPENROUTER_API_KEY`, no Cohere key): replies from GLM
