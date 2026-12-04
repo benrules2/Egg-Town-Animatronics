@@ -2164,16 +2164,73 @@ def for_small_speaker(audio: np.ndarray, gain_db: float = 0.0) -> np.ndarray:
     return np.tanh(x)
 
 
+# Clean edges. Each sentence is its own clip, played back to back, so any clip
+# that starts or ends away from zero clicks at the join, and so does a hard cut
+# between the model's chunks. These are short enough not to soften a "t" or "p".
+_JOIN_MS = 10       # crossfade between the model's chunks of one sentence
+_FADE_IN_MS = 6     # into the first word
+_FADE_OUT_MS = 25   # out of the last word; tails ring a little after the filters
+_EDGE_GATE = 0.01   # under 1% of the peak (-40dB) the start or end is just noise
+_EDGE_KEEP_MS = 30  # of quiet kept before the first word and after the last
+
+
+def _ramp(n: int) -> np.ndarray:
+    """0 -> 1 over n samples on a raised cosine: no corner at either end."""
+    return 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, n))
+
+
+def _join(chunks: list[np.ndarray], rate: int) -> np.ndarray:
+    """The chunks as one clip, overlapped with a short crossfade at each seam."""
+    out = chunks[0]
+    for nxt in chunks[1:]:
+        n = min(int(rate * _JOIN_MS / 1000), len(out), len(nxt))
+        if n < 2:
+            out = np.concatenate([out, nxt])
+            continue
+        r = _ramp(n)
+        out = np.concatenate([out[:-n], out[-n:] * r[::-1] + nxt[:n] * r, nxt[n:]])
+    return out
+
+
+def _trim_edges(audio: np.ndarray, rate: int) -> np.ndarray:
+    """Cut dead air before the first word and after the last, keeping a little
+    so a soft start ("h", "f") isn't clipped. Leaves near-silent clips alone."""
+    loud = np.flatnonzero(np.abs(audio) > _EDGE_GATE * max(1e-9, np.abs(audio).max()))
+    if len(loud) == 0:
+        return audio
+    keep = int(rate * _EDGE_KEEP_MS / 1000)
+    return audio[max(0, loud[0] - keep):loud[-1] + keep + 1]
+
+
+def _fade_edges(audio: np.ndarray, rate: int) -> np.ndarray:
+    """Start and end the clip at exactly zero."""
+    audio = audio.copy()
+    n_in = min(int(rate * _FADE_IN_MS / 1000), len(audio) // 2)
+    n_out = min(int(rate * _FADE_OUT_MS / 1000), len(audio) // 2)
+    if n_in > 1:
+        audio[:n_in] *= _ramp(n_in)
+    if n_out > 1:
+        audio[-n_out:] *= _ramp(n_out)[::-1]
+    audio[0] = audio[-1] = 0.0
+    return audio
+
+
 def to_pcm(chunks: list[np.ndarray], rate: int, gain_db: float) -> bytes:
     """The model's float audio -> 16-bit mono PCM at TTS_RATE, voiced for the head."""
+    chunks = [np.asarray(c, dtype=np.float64).ravel() for c in chunks if np.size(c)]
     if not chunks:
         return b""
-    audio = np.concatenate(chunks).astype(np.float64)
+    audio = _join(chunks, rate)
     if rate != TTS_RATE:
         g = np.gcd(rate, TTS_RATE)
         audio = resample_poly(audio, TTS_RATE // g, rate // g)
+    audio = audio - np.mean(audio)
+    audio = _trim_edges(audio, TTS_RATE)
+    # Fade before the filters too: a step at the start makes the high-pass ring.
+    audio = _fade_edges(audio, TTS_RATE)
     audio = for_small_speaker(audio, gain_db)
-    return (audio * 32767).astype("<i2").tobytes()
+    audio = _fade_edges(audio, TTS_RATE)
+    return (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
 
 
 def default_tts() -> str:

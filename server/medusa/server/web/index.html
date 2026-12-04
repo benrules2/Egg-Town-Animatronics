@@ -688,6 +688,8 @@
               <input type="range" id="mouthY" min="15" max="85" step="1"></label>
             <label class="slider"><span>Jaw width <b id="jawWVal"></b></span>
               <input type="range" id="jawW" min="20" max="100" step="1"></label>
+            <label class="slider"><span>Jaw height <b id="jawHVal"></b></span>
+              <input type="range" id="jawH" min="10" max="100" step="1"></label>
             <label class="switch" style="margin-top:6px"><input type="checkbox" id="charStage"> On the stage</label>
             <label class="switch admin-only" style="margin-top:6px"
               title="Every guest can put it on their stage (only admins can change it)">
@@ -697,7 +699,7 @@
             <p class="hint" style="margin-top:4px"><a href="/stage" target="_blank">Open the stage ↗</a></p>
           </div>
         </div>
-        <p class="hint">Set the mouth line just between the lips; the strip below it, as wide as the jaw,
+        <p class="hint">Set the mouth line just between the lips; the strip below it, as wide and as tall as the jaw,
           drops open like a ventriloquist's dummy. It's only for the stage: a printed head's jaw is the
           plate's notch. On the stage, the character joins the room as a head of
           its own, while a stage window has it open; its mouth and eyes move as it talks, blinks and gets
@@ -2290,15 +2292,18 @@ $("downloadPrint").onclick = async () => {
 const preview = { rig: null, key: "", building: false, again: false };
 $("mouthY").value = loadPref("mouthY", "55");
 $("jawW").value = loadPref("jawW", "50");
+$("jawH").value = loadPref("jawH", "100");
 
-// [x0, mouth y, x1] in the photo, for the stage: the mouth line a share of
-// the way from the eye window down to the chin, the jaw a share of the eye
-// window's width. Kept on the photo (the server checks).
+// [x0, mouth y, x1, jaw bottom y] in the photo, for the stage: the mouth line
+// a share of the way from the eye window down to the chin, the jaw a share of
+// the eye window's width and a share of the way from the mouth line down to
+// the chin. Kept on the photo (the server checks).
 function jawLine() {
   const [x0, , x1, y1] = eyeWindow(), by1 = printing.bounds[3];
   const { naturalWidth: iw, naturalHeight: ih } = printing.img;
   const y = y1 + (by1 - y1) * $("mouthY").value / 100, half = (x1 - x0) * $("jawW").value / 200, cx = (x0 + x1) / 2;
-  return [Math.max(0, cx - half), Math.min(ih - 1, y), Math.min(iw, cx + half)].map(Math.round);
+  const my = Math.min(ih - 1, y), bottom = Math.min(ih, Math.max(my + 1, my + (by1 + 1 - my) * $("jawH").value / 100));
+  return [Math.max(0, cx - half), my, Math.min(iw, cx + half), bottom].map(Math.round);
 }
 
 // The rig is remade (the slow part: cutting out the background) only when the
@@ -2337,9 +2342,10 @@ requestAnimationFrame(animatePreview);
 function renderJawVals() {
   $("mouthYVal").textContent = `${$("mouthY").value}%`;
   $("jawWVal").textContent = `${$("jawW").value}%`;
+  $("jawHVal").textContent = `${$("jawH").value}%`;
 }
 renderJawVals();
-for (const id of ["mouthY", "jawW"]) {
+for (const id of ["mouthY", "jawW", "jawH"]) {
   $(id).oninput = () => {
     renderJawVals();
     printing.dirty = true;
@@ -2509,9 +2515,10 @@ async function loadFace(c) {
   renderFit();
   $("winWidth").value = Math.round((x1 - x0) / (bx1 - bx0) * 100);
   $("winHeight").value = Math.round((y1 - y0) / (x1 - x0) * 100);
-  const [jx0, jy, jx1] = c.face.jaw;
+  const [jx0, jy, jx1, jy1 = by1 + 1] = c.face.jaw;
   $("mouthY").value = Math.round((jy - y1) / Math.max(1, by1 - y1) * 100);
   $("jawW").value = Math.round((jx1 - jx0) / (x1 - x0) * 100);
+  $("jawH").value = Math.min(100, Math.round((jy1 - jy) / Math.max(1, by1 + 1 - jy) * 100));
   renderJawVals();
   printing.frames = { closed, surprised };
   printing.framesWindow = eyeWindow().join();

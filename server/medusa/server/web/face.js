@@ -63,7 +63,8 @@ function cutBackground(img) {
 
 class FaceRig {
   // images: {face, closed, surprised} (loaded <img>s); window: the eye window
-  // and jaw: [x0, mouth y, x1], both in the face photo's pixels.
+  // and jaw: [x0, mouth y, x1] or [x0, mouth y, x1, jaw bottom y] (else the jaw
+// runs down to the chin), both in the face photo's pixels.
   constructor(images, window, jaw) {
     const base = cutBackground(images.face);
     this.w = base.canvas.width; this.h = base.canvas.height;
@@ -87,8 +88,10 @@ class FaceRig {
 
   setJaw(jaw) {
     const [ox, oy] = this.origin;
-    this.jaw = [Math.max(0, jaw[0] - ox), Math.min(this.h - 1, Math.max(1, jaw[1] - oy)), Math.min(this.w, jaw[2] - ox)];
-    this.drop = Math.min(this.h * JAW_DROP, (this.h - this.jaw[1]) * JAW_DROP_MAX);
+    const y = Math.min(this.h - 1, Math.max(1, jaw[1] - oy));
+    const bottom = jaw.length > 3 ? Math.min(this.h, Math.max(y + 1, jaw[3] - oy)) : this.h;
+    this.jaw = [Math.max(0, jaw[0] - ox), y, Math.min(this.w, jaw[2] - ox), bottom];
+    this.drop = Math.min(this.h * JAW_DROP, (bottom - y) * JAW_DROP_MAX);
   }
 
   // Draws the head fitted into w x h of `g`: jaw 0..1 open, eyes "open",
@@ -99,7 +102,7 @@ class FaceRig {
     const room = this.h * JAW_DROP;
     const scale = Math.min(w / this.w, h / (this.h + room)) * 0.94;
     const pic = this.poses[eyes] || this.poses.open;
-    const [x0, y, x1] = this.jaw, drop = this.drop * Math.max(0, Math.min(1, jaw));
+    const [x0, y, x1, y2] = this.jaw, drop = this.drop * Math.max(0, Math.min(1, jaw));
     g.save();
     g.translate(w / 2, (h + (this.h + room) * scale) / 2 - room * scale);
     g.rotate(tilt);
@@ -112,7 +115,7 @@ class FaceRig {
       mouth.addColorStop(0, "#120607"); mouth.addColorStop(1, "#4a1518");
       g.fillStyle = mouth;
       g.fillRect(x0, y, x1 - x0, drop + 1);
-      g.drawImage(pic, x0, y, x1 - x0, this.h - y, x0, y + drop, x1 - x0, this.h - y);
+      g.drawImage(pic, x0, y, x1 - x0, y2 - y, x0, y + drop, x1 - x0, y2 - y);
     }
     g.restore();
   }

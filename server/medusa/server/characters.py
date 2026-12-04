@@ -5,7 +5,7 @@ voice) and whether it's on the stage, and optionally a face:
 
     face.png                 the cutout head, on white
     closed.png, surprised.png  the eye window's other expressions
-    face.json                {"window": eye window, "jaw": [x0, mouth y, x1]}
+    face.json                {"window": eye window, "jaw": [x0, mouth y, x1(, jaw bottom y)]}
                              in face.png's pixels
 
 A face can be printed for a physical head (headprint.py), and a character with
@@ -159,16 +159,22 @@ class Characters:
         if not all(frames.get(k) for k in headprint.EXPRESSIONS):
             raise ValueError("generate (or upload) the closed and surprised eyes first, or remove the face")
         try:
-            x0, y, x1 = (int(round(float(v))) for v in face.get("jaw"))
+            jaw = [int(round(float(v))) for v in face.get("jaw")]
+            if len(jaw) not in (3, 4):
+                raise ValueError
         except (TypeError, ValueError):
             raise ValueError("bad jaw") from None
+        x0, y, x1 = jaw[:3]
         if not (0 <= x0 < x1 <= img.width and window[3] <= y < img.height):
             raise ValueError("the jaw must sit below the eye window, inside the photo")
+        # The jaw's bottom edge: to the chin when left out.
+        if len(jaw) == 4 and not y < jaw[3] <= img.height:
+            raise ValueError("the jaw's bottom must sit below the mouth line, inside the photo")
         folder.mkdir(exist_ok=True)
         img.save(folder / "face.png")
         for key in headprint.EXPRESSIONS:
             headprint.decode(frames[key]).save(folder / f"{key}.png")
-        (folder / "face.json").write_text(json.dumps({"window": list(window), "jaw": [x0, y, x1]}, indent=2) + "\n",
+        (folder / "face.json").write_text(json.dumps({"window": list(window), "jaw": jaw}, indent=2) + "\n",
                                           encoding="utf-8")
 
     def image(self, name: str, frame: str) -> bytes:
