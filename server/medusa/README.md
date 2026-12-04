@@ -36,6 +36,7 @@ cd egg-town-animatronics/server/medusa
 python -m venv .venv
 .venv/bin/pip install -r requirements-cuda.txt
 cp server/.env.example server/.env    # then fill in COHERE_API_KEY or OPENROUTER_API_KEY
+                                      # (or skip it: see below)
 ./run.sh
 ```
 
@@ -45,7 +46,10 @@ Check the GPU is visible with
 The first start downloads OmniVoice (about 3.3 GB) into `~/.cache/huggingface`;
 it's ready when it logs `config page at http://localhost:8080`.
 
-In `server/.env`, `--ai` needs `COHERE_API_KEY` or `OPENROUTER_API_KEY`:
+In `server/.env`, `--ai` needs `COHERE_API_KEY` or `OPENROUTER_API_KEY`. If
+neither is set, the server opens http://localhost:8080 (the config page's
+port) with a form for one; it checks the key, saves it to `server/.env` and
+carries on starting.
 - **Cohere** (`COHERE_API_KEY`): Command A+ replies, and Cohere Transcribe for
   speech-to-text off a Mac.
 - **OpenRouter only** (`OPENROUTER_API_KEY`, no Cohere key): replies from GLM

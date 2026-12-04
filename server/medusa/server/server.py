@@ -720,6 +720,11 @@ async def main():
     if args.ai:
         from room import Room
 
+        import keysetup
+        if keysetup.missing() and args.web_port:
+            # No key yet: ask for one on the config page's port, then carry on.
+            await asyncio.to_thread(keysetup.ask_in_browser, Path(__file__).parent / ".env",
+                                    args.web_host, args.web_port)
         ai = load_ai(args)
         room = Room(ai, args, lambda head: ReplyStream(
                         head.ws, HEAD_REPLY_RATE, track=head.drive,

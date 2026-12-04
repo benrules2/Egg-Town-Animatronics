@@ -147,7 +147,8 @@ def make_client() -> "cohere.ClientV2 | OpenRouterClient":
         return cohere.ClientV2(key, timeout=15, log_warning_experimental_features=False)
     router_key = os.getenv("OPENROUTER_API_KEY")
     if not router_key:
-        raise SystemExit("--ai needs COHERE_API_KEY or OPENROUTER_API_KEY set (in server/.env)")
+        raise SystemExit("--ai needs COHERE_API_KEY or OPENROUTER_API_KEY set (in server/.env, "
+                         "or on the config page when --web-port is on)")
     log.info("no COHERE_API_KEY: replies through OpenRouter (%s; %s for pictures)",
              OPENROUTER_MODEL, OPENROUTER_VISION_MODEL)
     return OpenRouterClient(router_key)
