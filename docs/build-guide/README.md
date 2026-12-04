@@ -1,4 +1,4 @@
-<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:45804fa8585310ed -->
+<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:f624bb83cfbbb415 -->
 # An Animatronic Hello World
 
 > **Work in progress.** This is a draft of a [cyber-omelette](https://github.com/benrules2/cyber-omelette) post, shared early so
@@ -55,43 +55,43 @@ The models for this are hosted on [Thingiverse](https://www.thingiverse.com/thin
 3. The Eyes Roll. The pictures of the eyes get taped on here.
 4. The Claws. These two claws go on either side of the eye roll, and one gets screwed or glued to the servo horn.
 
-![build parts laid out](build-parts-laid-out.jpg)
+<a href="build-parts-laid-out.jpg"><img src="build-parts-laid-out.jpg" width="400" alt="build parts laid out"></a>
 
 ### Assembly
 
 1. Screw the servo horn onto one of the claws.
 
-![build 01 claw and servo horn](build-01-claw-and-servo-horn.jpg)
+<a href="build-01-claw-and-servo-horn.jpg"><img src="build-01-claw-and-servo-horn.jpg" width="400" alt="build 01 claw and servo horn"></a>
 
 2. Fit the eye servo to the claw.
 
-![build 02 servo on claw](build-02-servo-on-claw.jpg)
+<a href="build-02-servo-on-claw.jpg"><img src="build-02-servo-on-claw.jpg" width="400" alt="build 02 servo on claw"></a>
 
 3. Slide the servo and claw into one end of the eye roll. The second claw goes in the other end as the idler.
 
-![build 03 servo into eye roll](build-03-servo-into-eye-roll.jpg)
+<a href="build-03-servo-into-eye-roll.jpg"><img src="build-03-servo-into-eye-roll.jpg" width="400" alt="build 03 servo into eye roll"></a>
 
 4. On the main body, the two uprights take yellow caps that hold the roll in place.
 
-![build 04 chassis with caps](build-04-chassis-with-caps.jpg)
+<a href="build-04-chassis-with-caps.jpg"><img src="build-04-chassis-with-caps.jpg" width="400" alt="build 04 chassis with caps"></a>
 
 5. Drop the roll into the uprights, then press the caps on.
 
-![build 05 cap clips on](build-05-cap-clips-on.jpg)
+<a href="build-05-cap-clips-on.jpg"><img src="build-05-cap-clips-on.jpg" width="400" alt="build 05 cap clips on"></a>
 
-![build 06 eye roll mounted](build-06-eye-roll-mounted.jpg)
+<a href="build-06-eye-roll-mounted.jpg"><img src="build-06-eye-roll-mounted.jpg" width="400" alt="build 06 eye roll mounted"></a>
 
 6. The jaw servo sits in the slot in the middle of the base.
 
-![build 07 jaw servo](build-07-jaw-servo.jpg)
+<a href="build-07-jaw-servo.jpg"><img src="build-07-jaw-servo.jpg" width="400" alt="build 07 jaw servo"></a>
 
 7. The jaw plate hinges along the bottom front of the body.
 
-![build 08 jaw plate](build-08-jaw-plate.jpg)
+<a href="build-08-jaw-plate.jpg"><img src="build-08-jaw-plate.jpg" width="400" alt="build 08 jaw plate"></a>
 
 8. A bent piece of stiff wire links the jaw servo's horn to the tab on the jaw plate, so the plate drops when the servo turns.
 
-![build 09 jaw wire linkage](build-09-jaw-wire-linkage.jpg)
+<a href="build-09-jaw-wire-linkage.jpg"><img src="build-09-jaw-wire-linkage.jpg" width="400" alt="build 09 jaw wire linkage"></a>
 
 # Connecting to a Microcontroller
 
@@ -111,16 +111,16 @@ That parts you will need are:
 
 If you open the Atom up, you'll see the speaker wires quite obviously. Simply pull those off, and solder on two new wires off the positive and negative terminals:
 
-![atom echo speaker wires soldered](atom-echo-speaker-wires-soldered.jpg)
+<a href="atom-echo-speaker-wires-soldered.jpg"><img src="atom-echo-speaker-wires-soldered.jpg" width="400" alt="atom echo speaker wires soldered"></a>
 
 Then connecting these new extended wires to you 4 Ohm speaker will give much louder sound!
 
-![wiring atom echo speaker usb c](wiring-atom-echo-speaker-usb-c.jpg)
+<a href="wiring-atom-echo-speaker-usb-c.jpg"><img src="wiring-atom-echo-speaker-usb-c.jpg" width="400" alt="wiring atom echo speaker usb c"></a>
 
 ### Connecting the Power
 Because the ESP32 doesnt output enough power on its own, you'll want to get an external power supply. I found a USB one that allows a single input however, with multiple devices powered. Using a USB-C breakout board, solder the servos' red (5V) and brown (GND) wires to its VBUS and GND pads. These can then be plugged into the 5v and GNG pins on the Atom.  The servos should also take their power directly from the USB power supply, rather than the Atom Pins. I do this my using a small breadboard with the direct USB power POS and GND. Servo power is pulled from the breadboard.
 
-![wiring breadboard power](wiring-breadboard-power.jpg)
+<a href="wiring-breadboard-power.jpg"><img src="wiring-breadboard-power.jpg" width="400" alt="wiring breadboard power"></a>
 
 Sharing the same power supply means you get a common ground for the servos, and the Atom as well, which is needed for a clean servo signal. If you're finding noise or restarts as well, you can also add a capacity across the 5V and GND inputs for the server power rail. I only did this on my Pumpkin robot however, and didn't need it for the 3d printed ones. The custom board has a 470 µF one built in too, so gets taken care of automatically.
 
@@ -204,7 +204,7 @@ curl -X POST http://<server-ip>:8080/api/stop -d '{}'
 
 ## Custom PCB Board
 
-![echo s3 custom board](echo-s3-custom-board.jpg)
+<a href="echo-s3-custom-board.jpg"><img src="echo-s3-custom-board.jpg" width="400" alt="echo s3 custom board"></a>
 
 To make my life easier, I had my own board made that does it all in one go. It's all the pieces used in the "off-the-shelf" version, but baked into one board. What I love about it is there is a single input for power, four slots for servos with enough current to drive them, as well as a mic and powerful speaker output built in. It's also got a full ESP32 with all the headers to go with it, so extending with more LEDS / Sensors / etc is very doable.
 
@@ -222,7 +222,7 @@ Here is how I wire into this custom PCB:
 
 Each servo header has three pins, marked on the board: **G** (ground, brown wire) nearest the J label, then **+** (5V, red), then **S** (signal, orange). The firmware calls J4 to J7 "S1" to "S4".
 
-![custom board wired in head](custom-board-wired-in-head.jpg)
+<a href="custom-board-wired-in-head.jpg"><img src="custom-board-wired-in-head.jpg" width="400" alt="custom board wired in head"></a>
 
 ### Custom Board Firmware
 
@@ -286,20 +286,56 @@ The creation flow goes something like this:
 	4. Adjust the mouth slider to fit the animated virtual personality
 	5. Save Character
 
-![character steps](character-steps.jpg)
+<a href="character-steps.jpg"><img src="character-steps.jpg" width="400" alt="character steps"></a>
 
 ## Connecting to the Server
 
-_Not written yet. For now, follow [`server/medusa/README.md`](../../server/medusa/README.md) for the full server, or [`server/starter/README.md`](../../server/starter/README.md) for the simple one._
+So you have a head flashed and a server running. If you followed the build steps already, and flashed your robot head, then there is a good chance it simply starts working with no further setup! Now would be a good time to reboot or power on the robot itself.
 
-### Writing your own Server
+If you saw this line when you started the server, you are set:
 
-_Not written yet. See [`server/starter/README.md`](../../server/starter/README.md): fill in three methods in `my_pipeline.py`._
+```
+advertising _robohead._tcp at <IP_ADDRESS>:8765
+```
 
-### How the Speech Recognition works
+Under the hood, the head tries three things, in this order:
+1. A fixed server address, if you typed one in on the setup page
+2. Any server it can find on your network (the default, and what I use at home)
+3. A tunnel host, if nothing turned up on your network after 15 seconds
 
-_Not written yet._
+### Away from Home
 
-## Demos and Future ideas
+My heads can also reach my server when they leave the house, through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/). This is totally optional, and needs a domain on Cloudflare, so skip it unless you want a head that works at a friend's place (or you are running the server on WSL2, which doesn't pass the announcement through).
 
-_Not written yet._
+Rather than write out all the instructions here, I would recommend connecting to your favourite coding buddy agent, and just pointing them at the egg-town-animatronics repo, and Cloudflare Tunnel.
+### Customizations
+
+There's a LOT of stuff in this project. Animatronics, connected microcontrollers, voice processing stack, and a thin client fat backend hosting pattern much like Alexa. What I've shown here is just one version of bringing all these components together!
+
+Theres a lot of re-usable and replacable stuff in here however, so I wanted to call out a few things other people might do with pieces of this repo:
+
+1. **DIY Voice Assistant**: This basically re-builds Alexa, but with generative models as the orchestrator. If you wanted a personal assistant, just don't build the robot stuff! Even the stage at http://localhost:8080/stage lets you talk to a character through your computer's mic and speaker. Add some MCPs, and you could be controlling your timers/alarms/calendars and beyond.
+2. **Orchestration Backend**: The server that controls the robots adds quite a bit of orchestration, latency trade offs, character defining, and more. But there are an infinite number of ways to drive an connected animatronic device. Writing the backend but keeping the hardware could enable some interesting new behaviours. The `server/starter` folder is the place to begin: fill in three classes in `my_pipeline.py` (speech-to-text, the brain, and text-to-speech) and it handles talking to the heads for you. The full protocol is in `docs/server-spec.md` if you'd rather start from scratch.
+3. **Animatronics Baseline**: I was trying to make the simplest possible animated thing. The mechanisms are flexible, extensible, and most of all, extremely simple. Instead of blinking for example, you could be changing the sky of a panorama. The jaw motion could be adapted to move waves back and forth for a puppet show. The basic building blocks of coordinated servo motion are there, and the world is your oyster. This project gives you a template to let your electronics projects be orchestrated from a server.
+
+People are encouraged to take from this project just the pieces that work. If you do something really cool, it would be great to get some feature branches submitted back too, and build a better platform together.
+## Demos
+
+### Multiple Heads, Multiple Robot Mechanisms
+
+A great part of this project is that many robots can interact with each other. This was a north star for me, and I was very happy when it came true.
+
+Another cool part is that when the firmware connects to the server, it also advertises what movements are available. So you dont need to use the flappy jaw and eye roll, you can make custom animatronics like the pumpkin picture below, where the eyes are two LED grids instead.
+
+The firmware advertises what can be done with the eyes, and the server decides when to fire those signals.
+
+<a href="halloween-pumpkin.jpg"><img src="halloween-pumpkin.jpg" width="450" alt="halloween pumpkin"></a>
+
+So here is a demo of many things at once.... Two characters on the web page "stage", my personal 3d printed head, and the pumpkin. These all work together in "hive mind" mode reciting The Raven as a group. Make sure to catch the closing lines, where they all speak together.
+
+<a href="halloween-raven.mp4"><img src="halloween-raven-poster.jpg" width="640" alt="halloween raven (click to play)"></a>
+
+[▶ Play the video](halloween-raven.mp4)
+
+### Closing Statements
+I hope you enjoyed this project, learned something, and got a few ideas of your own! It was a lot of fun to make, and I wont be stopping anytime soon. Please share and extension ideas, or requests for the Robot Troupe to act out.
