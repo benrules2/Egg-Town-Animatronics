@@ -1,4 +1,4 @@
-<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:dc80b0171efefd01 -->
+<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:82f2b17b5d5e42f9 -->
 # An Animatronic Hello World
 
 > **Work in progress.** This is a draft of a [cyber-omelette](https://github.com/benrules2/cyber-omelette) post, shared early so
@@ -250,52 +250,45 @@ Speaking -> Streaming Audio to the head
 
 ### Through the Server
 
-To start your server:
+To start your server, checkout the repo, and navigate to the `egg-town-animatronics/server/medusa` directory. In there, you'll find a `run.sh` script, which creates a python `.venv` environment, makes a copy of the `.env` file for your local system, and an [OpenRouter](https://openrouter.ai/workspaces/default/keys) or [Cohere](https://dashboard.cohere.com/welcome/register) API Key. If keys are not set, you will also be prompted in the browser for this, so it is ok to delay this step.
 
 ```
+git clone https://github.com/benrules2/Egg-Town-Animatronics.git egg-town-animatronics
 cd egg-town-animatronics/server/medusa
 ./run.sh
 ```
 
-The first time, `run.sh` makes a virtual environment and installs the requirements for your machine (MLX on an Apple silicon Mac, CUDA elsewhere, a few GB). Then it asks which API key you have: Cohere, OpenRouter, or none for now. It checks the key and saves it in `server/.env`. With none, the config page asks for one in the browser instead. It's ready when it prints `Medusa is ready: http://localhost:8080`.
+If all goes well, you will see:
 
-The first lines of the log say which brain and which speech-to-text it picked. With no `COHERE_API_KEY` it replies through OpenRouter, and on a Mac it transcribes locally with Parakeet. The first run downloads the speech model.
+```
+10:28:12 server listening on 0.0.0.0:8765
+10:28:12 listening on ws://0.0.0.0:8765/ws
+10:28:12 config page at http://localhost:8080 (this computer only; --web-host 0.0.0.0 opens it to the LAN)
+10:28:12   virtual heads on the stage at http://localhost:8080/stage
+10:28:13 advertising _robohead._tcp at 192.168.0.36:8765
 
-![character 01 server running](character-01-server-running.jpg)
+  Medusa is ready: http://localhost:8080
+```
 
-Open http://localhost:8080. Home is where you'll start conversations and scenes later.
+Now it is time to open http://localhost:8080 and start creating a character.
 
-![character 02 config home](character-02-config-home.jpg)
+### Creating a Character via UI
 
-Go to **Characters** and click **New character**.
+With your server running, the home page will look something like the image below. To create a Character, just navigate to the Characters tab, and follow the steps.
 
-![character 03 characters tab](character-03-characters-tab.jpg)
+The creation flow goes something like this:
+1. Name your character, and describe their personality. This becomes context for the AI calls when you are conversing.
+2. Create a voice. This can be from a file upload, recording from the microphone, or prompt. "Text-to-speech" is powered by OmniVoice.
+3. Upload or take a photo, which will make the face of your character (*requires OpenRouter key)
+	1. Once your image is captured, an OpenRouter call will remove the background
+	2. Drag the window to match the eyes
+	3. Generate Expressions (this maps to the "eye roll" stl file)
+	4. Adjust the mouth slider to fit the animated virtual personality
+	5. Save Character
 
-Give them a name, and one line in **Who they are**, then **Generate**. It writes a personality you can edit by hand.
-
-![character 04 who they are](character-04-who-they-are.jpg)
-
-Pick a model (GLM 4.7 Flash is the default without a Cohere key). For the voice, choose **Describe a voice**, type what they should sound like and click **Make it**.
-
-![character 05 describe voice](character-05-describe-voice.jpg)
-
-Play the sample. Not quite right? Try **Another one**, or change the words. The voice is cloned when you save.
-
-![character 06 voice made](character-06-voice-made.jpg)
-
-For the face, upload a photo or use the webcam. The background is removed and the head cut out for you. Then drag the eye window over the eyes and eyebrows: only what's inside it changes between expressions. The sizes are in mm, as printed on the face plate.
-
-![character 07 photo cut out](character-07-photo-cut-out.jpg)
-
-![character 08 eye window](character-08-eye-window.jpg)
-
-**Generate closed & surprised eyes** makes the eye strip: spare, surprised, open and closed, a quarter turn apart around the tube. Not happy with one? Generate it again, or upload your own.
-
-![character 09 expressions](character-09-expressions.jpg)
-
-For a head on the face plate, press **Resize head for 3D printed dimensions** so the face fits the plate and its jaw (for a tube, set its diameter instead). Pick your paper size, **Download print (PDF)** and print at 100%. The **Mouth line** and **Jaw width** sliders set where the face splits on the stage. Tick **On the stage** if you want them on the virtual stage too, and **Save character**.
-
-![character 10 print and save](character-10-print-and-save.jpg)
+| <a href="character-02-config-home.jpg"><img src="character-02-config-home.jpg" width="160" alt="character 02 config home"></a> | <a href="character-03-characters-tab.jpg"><img src="character-03-characters-tab.jpg" width="160" alt="character 03 characters tab"></a> | <a href="character-04-who-they-are.jpg"><img src="character-04-who-they-are.jpg" width="160" alt="character 04 who they are"></a> | <a href="character-05-describe-voice.jpg"><img src="character-05-describe-voice.jpg" width="160" alt="character 05 describe voice"></a> | <a href="character-06-voice-made.jpg"><img src="character-06-voice-made.jpg" width="160" alt="character 06 voice made"></a> | <a href="character-07-photo-cut-out.jpg"><img src="character-07-photo-cut-out.jpg" width="160" alt="character 07 photo cut out"></a> | <a href="character-08-eye-window.jpg"><img src="character-08-eye-window.jpg" width="160" alt="character 08 eye window"></a> | <a href="character-09-expressions.jpg"><img src="character-09-expressions.jpg" width="160" alt="character 09 expressions"></a> | <a href="character-10-print-and-save.jpg"><img src="character-10-print-and-save.jpg" width="160" alt="character 10 print and save"></a> |
+|---|---|---|---|---|---|---|---|---|
+| Home page | Characters tab | 1. Name and personality | 2. Describe a voice | 2. Hear the voice | 3.1 Photo, cut out | 3.2 Eye window | 3.3 Expressions | 3.4–3.5 Mouth, print, save |
 
 ## Connecting to the Server
 
