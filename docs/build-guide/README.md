@@ -238,39 +238,71 @@ Wifi setup for the custom board is on by default when no network is known, or ca
  ### Special Note on Mic Levels
  The mic onboard this device auto calibrates the levels when you first speak. If your head cant hear anything you say, you may need to adjust the MIC_SHIFT in `s3/src/config.h`. This has always worked out-of-the-box for me, but rooms with very different acoustics may still need adjusting.
 
+# Creating your First Character
+
+### By Hand
+So you've probably spotted how this will work. The face plate takes a picture of a face. The jaw flap, gets a printed picture of the jaw. The eye-roll is perhaps the most mysterious, but this gets 3 different eye expressions at various rotations of the roll.
+
+Talking -> Jaw Flapping
+Blinking -> Spinning the Eyes to a new expression
+Speaking -> Streaming Audio to the head
+
+### Through the Server
+
+To start your server, first you need to set some environment variables:
+
+```
+cd egg-town-animatronics/server/medusa
+cp server/.env.example server/.env
+
+python -m venv .venv
+source .venv/bin/activate
+# Install the right requirements, mlx is for M chip macs
+python -m pip install -r requirements-mlx.txt
+./run.sh
+```
+
+The first lines of the log say which brain and which speech-to-text it picked. With no `COHERE_API_KEY` it replies through OpenRouter, and on a Mac it transcribes locally with Parakeet. The first run downloads the speech model.
+
+![character 01 server running](character-01-server-running.jpg)
+
+Open http://localhost:8080. Home is where you'll start conversations and scenes later.
+
+![character 02 config home](character-02-config-home.jpg)
+
+Go to **Characters** and click **New character**.
+
+![character 03 characters tab](character-03-characters-tab.jpg)
+
+Give them a name, and one line in **Who they are**, then **Generate**. It writes a personality you can edit by hand.
+
+![character 04 who they are](character-04-who-they-are.jpg)
+
+Pick a model (GLM 4.7 Flash is the default without a Cohere key). For the voice, choose **Describe a voice**, type what they should sound like and click **Make it**.
+
+![character 05 describe voice](character-05-describe-voice.jpg)
+
+Play the sample. Not quite right? Try **Another one**, or change the words. The voice is cloned when you save.
+
+![character 06 voice made](character-06-voice-made.jpg)
+
+For the face, upload a photo or use the webcam. The background is removed and the head cut out for you. Then drag the eye window over the eyes and eyebrows: only what's inside it changes between expressions. The sizes are in mm, as printed on the face plate.
+
+![character 07 photo cut out](character-07-photo-cut-out.jpg)
+
+![character 08 eye window](character-08-eye-window.jpg)
+
+**Generate closed & surprised eyes** makes the eye strip: spare, surprised, open and closed, a quarter turn apart around the tube. Not happy with one? Generate it again, or upload your own.
+
+![character 09 expressions](character-09-expressions.jpg)
+
+Set your tube diameter and paper size, **Download print (PDF)** and print at 100%. Set the mouth line and jaw width, tick **On the stage** if you want them on the virtual stage too, and **Save character**.
+
+![character 10 print and save](character-10-print-and-save.jpg)
+
 ## Connecting to the Server
 
 _Not written yet. For now, follow [`server/medusa/README.md`](../../server/medusa/README.md) for the full server, or [`server/starter/README.md`](../../server/starter/README.md) for the simple one._
-
-### Creating a Character
-
-A fresh server comes with one character, Robot. To make your own, open the config page (`http://localhost:8080`), go to the **Characters** tab and click **New character**. Here's one being built from start to finish: Werlitzer-Tron, a grumpy piano robot.
-
-**1. Who they are.** Give them a name and a one-line description, then press **Generate**. The model writes a full personality: who they are, how they talk, their quirks. You can edit it by hand afterwards, and changes apply from their next line. This is also where you pick which model they think with.
-
-![Describing a character and generating its personality](character-01-describe.gif)
-
-**2. A voice (optional).** Choose **Describe a voice**, type what it should sound like, and press **Make it**. OmniVoice invents a voice to match, and **Hear it** plays it back. If it's not quite right, press **Another one** or change the words. The voice is saved with the character.
-
-![Describing a voice for OmniVoice](character-02-voice.gif)
-
-**3. A face (optional).** Upload a photo or use the webcam. The background is removed and the head cut out for you. Then drag the box over the eyes and eyebrows. Only what's inside the box changes between expressions, and on a printed head it becomes the eye window.
-
-![Uploading a photo and lining up the eye window](character-03-photo.png)
-
-**4. The expressions.** Press **Generate closed & surprised eyes**, and in a minute or two you get the blink, surprised and spare frames to go with the resting face. If one comes out wrong, **Generate again**, or upload your own.
-
-![Generating the blink and surprised expressions](character-04-expressions.png)
-
-**5. The mouth, printing and saving.** The **Mouth line** and **Jaw width** sliders set where the face splits, so the lower half drops open as the character talks on the stage. For a physical head on the face plate, press **Resize head for 3D printed dimensions** so the face fits the plate and its jaw (for a tube, set its diameter instead), then press **Download print (PDF)**. Tick **On the stage** if you want them on screen too, then press **Save character**.
-
-![Fitting the mouth, printing and saving](character-05-mouth-and-save.png)
-
-**6. On the stage.** A character with a face doesn't need a printed head to join in. Open the **Stage**, raise the curtain and allow the microphone, and they talk back through your computer, with blinking eyes and a moving jaw.
-
-![Werlitzer-Tron talking on the stage](character-06-stage.png)
-
-To put a character in a physical head, pick it for that head on the **Heads** tab.
 
 ### Writing your own Server
 
