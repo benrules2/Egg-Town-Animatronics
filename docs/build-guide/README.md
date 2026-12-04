@@ -1,4 +1,4 @@
-<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:b46d017bd945c209 -->
+<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:45804fa8585310ed -->
 # An Animatronic Hello World
 
 > **Work in progress.** This is a draft of a [cyber-omelette](https://github.com/benrules2/cyber-omelette) post, shared early so
@@ -282,7 +282,7 @@ The creation flow goes something like this:
 3. Upload or take a photo, which will make the face of your character (*requires OpenRouter key)
 	1. Once your image is captured, an OpenRouter call will remove the background
 	2. Drag the window to match the eyes
-	3. Generate Expressions (this maps to the "eye roll" stl file)
+	3. Generate Expressions (this maps to the "eye roll" [STL file on Thingiverse](https://www.thingiverse.com/thing:7441561/files))
 	4. Adjust the mouth slider to fit the animated virtual personality
 	5. Save Character
 
