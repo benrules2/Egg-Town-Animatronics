@@ -630,17 +630,6 @@ def start_web(args, ai, room, loop: asyncio.AbstractEventLoop):
                  "warning once)", lan_ip(), args.web_https_port)
 
 
-def load_env(path: Path):
-    """KEY=value lines from .env (gitignored), for API keys. These win over
-    the shell's environment: a key exported in ~/.bashrc can be an old one."""
-    if not path.exists():
-        return
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        key, sep, value = line.strip().removeprefix("export ").partition("=")
-        if sep and key and not key.startswith("#"):
-            os.environ[key.strip()] = value.strip().strip("'\"")
-
-
 async def watch_loop(every: float = 0.25, warn: float = 1.0):
     """Logs when the event loop stalls: while it's stuck, pings go unanswered
     and audio stops flowing, and heads give up and reconnect."""
@@ -654,6 +643,7 @@ async def watch_loop(every: float = 0.25, warn: float = 1.0):
 
 
 async def main():
+    from keysetup import load_env
     load_env(Path(__file__).parent / ".env")
     # Same test as pipeline.APPLE_SILICON, without importing the --ai dependencies.
     apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
@@ -742,6 +732,9 @@ async def main():
         if room and args.web_port:
             start_web(args, ai, room, asyncio.get_running_loop())
         zc = None if args.no_mdns else await advertise(args.port)
+        if room and args.web_port:
+            # Last, below the startup log, so it's what's left on the screen.
+            print(f"\n  Medusa is ready: http://localhost:{args.web_port}\n", flush=True)
         try:
             await asyncio.Future()
         finally:

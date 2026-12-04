@@ -20,36 +20,34 @@ tunnel, for heads away from home, is optional. The head-to-server protocol is in
 ```
 server/          server.py (entry point), pipeline.py, room.py, web.py, headprint.py,
                  fake_device.py, dryrun.py, settings.json, personas/, voices/, recordings/, web/
-run.sh           starts the server (python server/server.py --ai --save)
+run.sh           sets up .venv and a key the first time, then starts the server
 cloudflare/      config.example.yml, access.md
 requirements*.txt
 ```
 
-## Quick start (Linux or WSL2)
+## Quick start (Mac or Linux)
 
-With the NVIDIA driver (570 or newer on the Windows side for WSL2; `nvidia-smi`
-should work in the shell) and Python 3.10 to 3.13:
+On an Apple silicon Mac, or Linux / WSL2 with an NVIDIA GPU (driver 570 or
+newer, on the Windows side for WSL2; `nvidia-smi` should work in the shell),
+with Python 3.10 to 3.13:
 
 ```bash
 git clone https://github.com/benrules2/Egg-Town-Animatronics.git egg-town-animatronics
 cd egg-town-animatronics/server/medusa
-python -m venv .venv
-.venv/bin/pip install -r requirements-cuda.txt
-cp server/.env.example server/.env    # then fill in COHERE_API_KEY or OPENROUTER_API_KEY
-                                      # (or skip it: see below)
 ./run.sh
 ```
 
-`requirements-cuda.txt` pulls torch 2.8.0+cu128 (about 3 GB) and OmniVoice.
-Check the GPU is visible with
-`.venv/bin/python -c "import torch; print(torch.cuda.is_available())"`.
-The first start downloads OmniVoice (about 3.3 GB) into `~/.cache/huggingface`;
-it's ready when it logs `config page at http://localhost:8080`.
+The first time, `run.sh` makes `.venv` and installs `requirements-mlx.txt` on a
+Mac or `requirements-cuda.txt` elsewhere (a few GB), then asks for an API key.
+It installs again by itself when the requirements change after a `git pull`.
+The first start also downloads OmniVoice (about 3.3 GB) into
+`~/.cache/huggingface`. It's ready when it prints
+`Medusa is ready: http://localhost:8080`.
 
-In `server/.env`, `--ai` needs `COHERE_API_KEY` or `OPENROUTER_API_KEY`. If
-neither is set, the server opens http://localhost:8080 (the config page's
-port) with a form for one; it checks the key, saves it to `server/.env` and
-carries on starting.
+`--ai` needs `COHERE_API_KEY` or `OPENROUTER_API_KEY`, kept in `server/.env`.
+`run.sh` asks for one when neither is set; it tells them apart by OpenRouter's
+`sk-or-` prefix, checks the key and saves it. Press Enter there to add it in
+the browser instead: the server shows a form for it at http://localhost:8080.
 - **Cohere** (`COHERE_API_KEY`): Command A+ replies, and Cohere Transcribe for
   speech-to-text off a Mac.
 - **OpenRouter only** (`OPENROUTER_API_KEY`, no Cohere key): replies from GLM
@@ -69,8 +67,9 @@ Speech-to-text (`--stt`); with no flag it picks one that works on your machine:
 Optional: `TAVILY_API_KEY` (web search) and the People settings described in
 `server/people.py`. `.env` is gitignored.
 
-On a Mac (Apple silicon): `pip install -r requirements-mlx.txt` instead.
-OmniVoice then runs through MLX and speech-to-text locally (Parakeet).
+On a Mac, OmniVoice runs through MLX and speech-to-text locally (Parakeet).
+On Linux, check the GPU is visible with
+`.venv/bin/python -c "import torch; print(torch.cuda.is_available())"`.
 
 Useful flags: `--save` (keep utterances in `server/recordings/`), `--no-mdns`,
 `--voice-steps 32` (better, slower voice), `--help` for the rest.

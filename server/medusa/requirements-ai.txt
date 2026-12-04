@@ -5,6 +5,7 @@ cohere>=5.16
 numpy
 scipy
 pyworld  # singing (server/singing.py)
+librosa  # heads speaking in unison (relay.py), and lines stretched to a set length on MLX
 setuptools<81  # pyworld imports pkg_resources, which newer setuptools dropped
 silero-vad==6.2.3  # is there a voice in it, before speech-to-text (servo noise was "Thank you")
 pillow  # printing new heads, and photos shown to the heads

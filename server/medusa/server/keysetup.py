@@ -1,11 +1,13 @@
-"""First-run key setup: when --ai starts with neither COHERE_API_KEY nor
-OPENROUTER_API_KEY, the config page's port serves a small form for one, which
-is checked with its provider, saved to .env and put in the environment. Then
-the server goes on starting, and the page reloads into the config page."""
+"""First-run key setup. --ai needs COHERE_API_KEY or OPENROUTER_API_KEY; with
+neither, run.sh asks in the terminal (python keysetup.py), and if that's
+skipped the config page's port serves a small form for one. Either way the key
+is checked with its provider, saved to .env and put in the environment."""
 
+import getpass
 import json
 import logging
 import os
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -16,6 +18,17 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 PROVIDERS = {"cohere": "COHERE_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
+
+
+def load_env(path: Path):
+    """KEY=value lines from .env (gitignored), for API keys. These win over
+    the shell's environment: a key exported in ~/.bashrc can be an old one."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        key, sep, value = line.strip().removeprefix("export ").partition("=")
+        if sep and key and not key.startswith("#"):
+            os.environ[key.strip()] = value.strip().strip("'\"")
 
 
 def missing() -> bool:
@@ -207,3 +220,41 @@ def ask_in_browser(env_path: Path, host: str, port: int, open_browser: bool = Tr
     done.wait()
     server.shutdown()
     server.server_close()
+
+
+def provider_of(key: str) -> str:
+    """OpenRouter keys start sk-or-; Cohere's have no prefix."""
+    return "openrouter" if key.startswith("sk-or-") else "cohere"
+
+
+def ask_in_terminal(env_path: Path) -> bool:
+    """Asks for a key until one works, or Enter skips (the server then shows
+    the form in the browser). True if one was saved."""
+    print("\nMedusa needs a Cohere or OpenRouter API key for its replies.\n"
+          "  Cohere:     https://dashboard.cohere.com/api-keys\n"
+          "  OpenRouter: https://openrouter.ai/settings/keys\n"
+          f"It's saved to {env_path}. Press Enter to skip and add it in the browser instead.")
+    while True:
+        try:
+            key = getpass.getpass("API key (hidden as you paste): ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return False
+        if not key:
+            return False
+        provider = provider_of(key)
+        problem = check_key(provider, key)
+        if problem:
+            print(f"  {problem}")
+            continue
+        save_key(env_path, PROVIDERS[provider], key)
+        print(f"  Saved as {PROVIDERS[provider]} ({key[:6]}...{key[-4:]}).")
+        return True
+
+
+if __name__ == "__main__":
+    # run.sh: ask for a key only if .env (or the shell) has none.
+    env = Path(__file__).parent / ".env"
+    load_env(env)
+    if missing() and sys.stdin.isatty():
+        ask_in_terminal(env)
