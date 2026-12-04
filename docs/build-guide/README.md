@@ -1,3 +1,4 @@
+<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:dc80b0171efefd01 -->
 # An Animatronic Hello World
 
 > **Work in progress.** This is a draft of a [cyber-omelette](https://github.com/benrules2/cyber-omelette) post, shared early so
@@ -249,18 +250,14 @@ Speaking -> Streaming Audio to the head
 
 ### Through the Server
 
-To start your server, first you need to set some environment variables:
+To start your server:
 
 ```
 cd egg-town-animatronics/server/medusa
-cp server/.env.example server/.env
-
-python -m venv .venv
-source .venv/bin/activate
-# Install the right requirements, mlx is for M chip macs
-python -m pip install -r requirements-mlx.txt
 ./run.sh
 ```
+
+The first time, `run.sh` makes a virtual environment and installs the requirements for your machine (MLX on an Apple silicon Mac, CUDA elsewhere, a few GB). Then it asks which API key you have: Cohere, OpenRouter, or none for now. It checks the key and saves it in `server/.env`. With none, the config page asks for one in the browser instead. It's ready when it prints `Medusa is ready: http://localhost:8080`.
 
 The first lines of the log say which brain and which speech-to-text it picked. With no `COHERE_API_KEY` it replies through OpenRouter, and on a Mac it transcribes locally with Parakeet. The first run downloads the speech model.
 
@@ -296,7 +293,7 @@ For the face, upload a photo or use the webcam. The background is removed and th
 
 ![character 09 expressions](character-09-expressions.jpg)
 
-Set your tube diameter and paper size, **Download print (PDF)** and print at 100%. Set the mouth line and jaw width, tick **On the stage** if you want them on the virtual stage too, and **Save character**.
+For a head on the face plate, press **Resize head for 3D printed dimensions** so the face fits the plate and its jaw (for a tube, set its diameter instead). Pick your paper size, **Download print (PDF)** and print at 100%. The **Mouth line** and **Jaw width** sliders set where the face splits on the stage. Tick **On the stage** if you want them on the virtual stage too, and **Save character**.
 
 ![character 10 print and save](character-10-print-and-save.jpg)
 
