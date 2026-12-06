@@ -624,6 +624,8 @@ def load_ai(args):
         hands_over=lambda text, names: pipeline.hands_over(client, text, names),
         addressed=lambda text, names, recent: pipeline.addressed(client, text, names, recent),
         should_continue=lambda names, history: pipeline.should_continue(client, names, history),
+        pick_funniest=lambda host, goal, drafts, recent=(), guests=(): pipeline.pick_funniest(
+            client, host, goal, drafts, recent, guests),
         pick_reactions=lambda speaker, line, listeners, recent, show="": pipeline.pick_reactions(
             client, speaker, line, listeners, recent, show),
         find_poem=lambda request: pipeline.find_poem(client, request),

@@ -273,6 +273,49 @@ class RoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(back.responder, heads["Robot"])
         self.assertIsNotNone(back.compose)
 
+    async def test_drafts_then_the_funniest(self):
+        r, heads = self.make()
+        r.recent = ["Dracula: I work nights."]
+        asked = []
+        r.ai = SimpleNamespace(is_rate_limit=lambda e: False,
+                               pick_funniest=lambda host, goal, drafts, recent, guests:
+                               asked.append((goal, drafts, recent, guests)) or (2, "most specific"))
+
+        def reply(note, temperature=None):
+            angle = "absurd" in note and "absurd" or "different move" in note and "different" or "plain"
+            return {"move": "callback", "next_speaker": "Dracula", "line": f"The {angle} one."}
+        heads["Robot"].brain.json_reply = reply
+        turn = r._host_turn()
+        self.assertEqual(r._compose_host(turn), "The different one.")
+        goal, drafts, recent, guests = asked[0]
+        self.assertEqual(sorted(drafts), ["The absurd one.", "The different one.", "The plain one."])
+        self.assertEqual(recent, ["Dracula: I work nights."])
+        self.assertIn("Count Dracula", guests)
+        self.assertEqual(r.interview.turns, 1)  # only the picked draft goes into the show
+
+    async def test_one_draft_skips_the_judge(self):
+        r, heads = self.make()
+        r.interview.config["host"]["drafts"] = 1
+        r.ai = SimpleNamespace(is_rate_limit=lambda e: False,
+                               pick_funniest=lambda *a: self.fail("asked the judge"))
+        heads["Robot"].brain.json_reply = lambda note: {"move": "callback", "next_speaker": "Dracula", "line": "Hi."}
+        self.assertEqual(r._compose_host(r._host_turn()), "Hi.")
+
+    async def test_a_failed_draft_is_left_out(self):
+        r, heads = self.make()
+        r.recent = []
+        seen = []
+        r.ai = SimpleNamespace(is_rate_limit=lambda e: False,
+                               pick_funniest=lambda host, goal, drafts, recent, guests: seen.append(drafts) or (0, ""))
+
+        def reply(note, temperature=None):
+            if "absurd" in note:
+                raise ValueError("bad JSON")
+            return {"move": "callback", "next_speaker": "Dracula", "line": "Fine."}
+        heads["Robot"].brain.json_reply = reply
+        self.assertEqual(r._compose_host(r._host_turn()), "Fine.")
+        self.assertEqual(len(seen[0]), 2)
+
     async def test_compose_host(self):
         r, heads = self.make()
         notes = []
@@ -493,6 +536,38 @@ class ProducerTests(unittest.TestCase):
 
     def test_backstage_rule(self):
         self.assertIn("never be first to say their problem", show().host_note())
+
+
+
+class FunniestTests(unittest.TestCase):
+    def client(self, text):
+        self.prompts = []
+        def chat(**kw):
+            self.prompts.append(kw)
+            return SimpleNamespace(message=SimpleNamespace(content=[SimpleNamespace(type="text", text=text)]))
+        return SimpleNamespace(chat=chat)
+
+    def test_picks_by_number(self):
+        best, why = pipeline.pick_funniest(self.client('{"best": 2, "why": "specific"}'), "Scott", "dig in",
+                                           ["A.", "B.", "C."], ["Dracula: hi"], ["Dracula"])
+        self.assertEqual((best, why), (1, "specific"))
+        prompt = self.prompts[0]["messages"][0]["content"]
+        self.assertIn("2. B.", prompt)
+        self.assertIn("Dracula: hi", prompt)
+        self.assertEqual(self.prompts[0]["temperature"], 0)
+
+    def test_junk_or_out_of_range_is_the_first(self):
+        for text in ['{"best": 9}', "no idea", '{"best": "two"}']:
+            self.assertEqual(pipeline.pick_funniest(self.client(text), "Scott", "x", ["A.", "B."])[0], 0, text)
+
+    def test_one_draft_asks_nobody(self):
+        self.assertEqual(pipeline.pick_funniest(self.client("{}"), "Scott", "x", ["A."]), (0, ""))
+        self.assertEqual(self.prompts, [])
+
+    def test_drafts_setting(self):
+        self.assertEqual(show().drafts(), 3)
+        self.assertEqual(show(host={"character": "robot", "drafts": 1}).drafts(), 1)
+        self.assertEqual(show(host={"character": "robot", "drafts": "lots"}).drafts(), 1)
 
 
 if __name__ == "__main__":

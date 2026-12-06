@@ -13,6 +13,7 @@ import asyncio
 import collections
 import hashlib
 import itertools
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 import math
@@ -337,6 +338,36 @@ def scene_note(scene: dict | None, me: str, beat: str) -> str:
     character = (scene or {}).get("roles", {}).get(me, {}).get("character", me)
     return (f"[Private note for your next line: {beat} You are {character}: say {character}'s line, "
             f"reacting to this moment; let the other characters speak for themselves.]")
+
+
+# Each draft of the interview host's line takes another angle, so the judge
+# (pipeline.pick_funniest) has a real choice: the same prompt three times gave
+# near-copies.
+DRAFT_ANGLES = ["",
+                " For this line, go for the most specific, absurd detail you can.",
+                " For this line, try a different move from the obvious one."]
+
+
+def host_drafts(brain, note: str, n: int, is_rate_limit=lambda e: False) -> list[dict]:
+    """`n` of the interview host's JSON replies to `note`, made at once (the
+    first as usual, the rest hotter and each from another angle); the ones
+    that came back with a line, in order. A rate limit is raised."""
+    def one(i: int) -> dict | None:
+        angle = DRAFT_ANGLES[i % len(DRAFT_ANGLES)] if n > 1 else ""
+        note_i = note[:-1] + angle + "]" if angle and note.endswith("]") else note + angle
+        try:
+            reply = brain.json_reply(note_i, **({"temperature": 0.9} if i else {}))
+        except Exception as e:
+            if is_rate_limit(e):
+                raise
+            log.warning("interview: a draft of the host's line failed: %s", e)
+            return None
+        return reply if isinstance(reply, dict) and str(reply.get("line") or "").strip() else None
+    if n == 1:
+        reply = one(0)
+        return [reply] if reply else []
+    with ThreadPoolExecutor(n) as pool:
+        return [r for r in pool.map(one, range(n)) if r]
 
 
 def reaction_time(kind: str, durations: list[float], now: float) -> tuple[float | None, float]:
@@ -2103,18 +2134,30 @@ class Room:
         if not show or show.over:
             return ""
         note = show.host_note(heard, " ".join(turn.answer), silent)
+        n = show.drafts() if hasattr(self.ai, "pick_funniest") else 1
         for attempt in range(2):
-            try:
-                reply = turn.responder.brain.json_reply(note)
+            replies = host_drafts(turn.responder.brain, note, n, self.ai.is_rate_limit)
+            if replies:
                 break
-            except Exception as e:
-                if self.ai.is_rate_limit(e):
-                    raise
-                log.warning("interview: the host's reply failed: %s%s", e, "; trying again" if not attempt else "")
+            log.warning("interview: the host's reply failed%s", "; trying again" if not attempt else "")
         else:
             return ""
         if self.interview is not show or turn.cancelled.is_set():
             return ""  # stopped meanwhile
+        reply = replies[0]
+        if len(replies) > 1:
+            host = show.config["host"]
+            lines = [interview.trim(str(r.get("line") or ""), host.get("max_sentences", 3), host.get("max_words", 35))
+                     for r in replies]
+            t = time.monotonic()
+            best, why = self.ai.pick_funniest(show.host, show.judge_goal(), lines, list(self.recent),
+                                              [g["name"] for g in show.guests])
+            log.info("interview: picked draft %d of %d (%.1fs)%s", best + 1, len(lines), time.monotonic() - t,
+                     f": {why}" if why else "")
+            show.log_drafts(lines, best, why)
+            reply = replies[best]
+            if self.interview is not show or turn.cancelled.is_set():
+                return ""
         out = show.apply_host(reply)
         turn.interview_next = out["next"]
         if out.get("reaction"):

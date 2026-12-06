@@ -177,11 +177,21 @@ class DryRun:
         while not show.over:
             self.pace()
             t = time.monotonic()
-            try:
-                reply = host.brain.json_reply(show.host_note(heard, "", silent))
-            except Exception as e:
-                print(f"\n(host's JSON failed: {e})")
-                reply = {}
+            replies = room.host_drafts(host.brain, show.host_note(heard, "", silent), show.drafts())
+            if not replies:
+                print("\n(host's JSON failed)")
+            reply = replies[0] if replies else {}
+            if len(replies) > 1:
+                hc = show.config["host"]
+                lines = [interview.trim(str(r.get("line") or ""), hc.get("max_sentences", 3), hc.get("max_words", 35))
+                         for r in replies]
+                best, why = pipeline.pick_funniest(self.client, show.host, show.judge_goal(), lines, self.recent,
+                                                   [g["name"] for g in show.guests])
+                for i, line in enumerate(lines):
+                    print(f"    {'>' if i == best else ' '} draft {i + 1}: {line}")
+                if why:
+                    print(f"      (picked: {why})")
+                reply = replies[best]
             out = show.apply_host(reply)
             print(f"\n{host.name}: {out['line']}\n    (beat {show.asked_in}, {out['move']} -> "
                   f"{out['next']['name'] if isinstance(out['next'], dict) else out['next'] or 'end'}"
