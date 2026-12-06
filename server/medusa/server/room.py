@@ -2074,6 +2074,14 @@ class Room:
     def interview_status(self) -> dict | None:
         return self.interview.status() if self.interview else None
 
+    def direct_interview(self, to: str, text: str = "", keep: bool = False, call_next: bool = False) -> str:
+        """From the page while the show runs: a note for the host, a guest or
+        everyone (Interview.direct), or who the host calls on next. Taken at
+        the next line it reaches, so it never cuts anyone off."""
+        if not self.interview:
+            raise ValueError("no interview is on")
+        return self.interview.direct(to, text, keep, call_next)
+
     def _end_interview(self, why: str):
         log.info("interview over (%s)", why)
         self.interview = None

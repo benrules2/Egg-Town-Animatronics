@@ -1,5 +1,5 @@
 {
-  "_help": "Copy to interview.json. host.character is the hosting character's name (as in characters/); each guest card may name its character too, or else cards go to the other heads in order. Leave host.voice empty for the host character's own voice. Leave rundown out for the built-in one. {guest1}/{guest2} in a goal become the guests' names.",
+  "_help": "Copy to interview.json. host.character is the hosting character's name (as in characters/); each guest card may name its character too, or else cards go to the other heads in order. Leave host.voice empty for the host character's own voice. Leave rundown out for the built-in one. {guest1}/{guest2} in a goal become the guests' names, and {guests} all of them.",
   "host": {
     "character": "robot",
     "name": "",
@@ -32,7 +32,14 @@
     {
       "beat": "intro",
       "turns": 1,
-      "goal": "Open the show and introduce {guest1}."
+      "guest": 1,
+      "goal": "Open the show in one breath: name all your guests ({guests}), then ask {guest1} one quick question."
+    },
+    {
+      "beat": "guest2_hello",
+      "turns": 1,
+      "guest": 2,
+      "goal": "Bring {guest2} in right away: a quick hello and one question."
     },
     {
       "beat": "guest1_promo",
@@ -42,15 +49,9 @@
     },
     {
       "beat": "guest1_dig",
-      "turns": 4,
+      "turns": 3,
       "guest": 1,
       "goal": "Dig into {guest1}'s weirdest detail. Don't let it go: they're hiding something."
-    },
-    {
-      "beat": "guest2_intro",
-      "turns": 1,
-      "guest": 2,
-      "goal": "Bring in {guest2}."
     },
     {
       "beat": "guest2_premise",

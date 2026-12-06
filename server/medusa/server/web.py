@@ -564,11 +564,16 @@ class WebApp:
 
     def interview(self, action: str, body: dict) -> dict:
         """Interview mode (interview.py): start the show (demo: one exchange
-        with the visitor by mic), or have the host sign off."""
+        with the visitor by mic), have the host sign off, or a note from the
+        page while it runs ({"to", "text", "keep", "next"})."""
         if action == "end":
             if not self.room.end_interview():
                 raise ValueError("no interview is on")
             return {"ok": True}
+        if action == "note":
+            to = self.room.direct_interview(str(body.get("to") or "host"), str(body.get("text") or ""),
+                                            bool(body.get("keep")), bool(body.get("next")))
+            return {"ok": True, "to": to, "interview": self.room.interview_status()}
         demo = body.get("demo")
         if why := self.room.start_interview(None if demo is None else bool(demo)):
             raise ValueError(why)
@@ -869,8 +874,9 @@ def make_handler(app: WebApp):
                     return self._json({"ok": True, "wrapping": app.room.wrap_up()})
                 if method == "POST" and url.path in ("/api/scene", "/api/scene/end"):
                     return self._json(app.scene("end" if url.path.endswith("/end") else "start", self._body()))
-                if method == "POST" and url.path in ("/api/interview", "/api/interview/end"):
-                    return self._json(app.interview("end" if url.path.endswith("/end") else "start", self._body()))
+                if method == "POST" and url.path in ("/api/interview", "/api/interview/end", "/api/interview/note"):
+                    action = url.path.rsplit("/", 1)[1]
+                    return self._json(app.interview(action if action in ("end", "note") else "start", self._body()))
                 if method == "POST" and url.path == "/api/listen-room":
                     return self._json(app.listen_room(self._body()))
                 if method == "POST" and url.path == "/api/meet":

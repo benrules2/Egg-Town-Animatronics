@@ -667,6 +667,9 @@ def start_web(args, ai, room, loop: asyncio.AbstractEventLoop):
     async def interview_status():
         return room.interview_status()
 
+    async def direct_interview(to, text, keep, call_next):
+        return room.direct_interview(to, text, keep, call_next)
+
     api = SimpleNamespace(
         status=lambda: on_loop(status()),
         say=lambda text, device_id, voice=None, together=False:
@@ -682,6 +685,8 @@ def start_web(args, ai, room, loop: asyncio.AbstractEventLoop):
         interview_status=lambda: on_loop(interview_status()),
         start_interview=lambda demo=None: on_loop(room.start_interview(demo)),
         end_interview=lambda: on_loop(room.end_interview()),
+        direct_interview=lambda to, text="", keep=False, call_next=False:
+            on_loop(direct_interview(to, text, keep, call_next)),
         wrap_up=lambda: on_loop(room.wrap_up()),
         stop=lambda pause=None: on_loop(room.stop(pause)),
         fresh_start=lambda: on_loop(fresh_start()),

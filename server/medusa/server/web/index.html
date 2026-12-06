@@ -435,11 +435,27 @@
       <label class="switch"><input type="checkbox" id="interviewDemo"> Demo: interview the visitor first</label>
     </div>
     <div id="interviewStatus" class="hint"></div>
-    <div class="row" id="interviewControls" hidden><button id="endInterview">Sign off</button></div>
+    <div id="interviewControls" hidden>
+      <div class="row" id="interviewNext"><span class="hint" style="margin:0">Next:</span></div>
+      <div class="row">
+        <select id="noteTo"><option value="host">Host</option><option value="all">Everyone</option></select>
+        <input type="text" id="noteText" style="flex:1" maxlength="500" autocomplete="off"
+          placeholder="e.g. ask Andrew about the lighthouse; Ben: admit the shipping thing now">
+        <button id="sendNote">Send</button>
+      </div>
+      <div class="row">
+        <label class="switch"><input type="checkbox" id="noteKeep"> Keep it for the whole show</label>
+        <button id="endInterview">Sign off</button>
+      </div>
+      <div id="noteList" class="hint"></div>
+    </div>
     <p class="hint">One head hosts and drives the show; the others are guests who only speak when the
       host calls on them. The host, guest cards and rundown are in <code>server/interview.json</code>
       (copy <code>interview.example.json</code>). Every turn's beat and move is logged to
-      <code>interview-log.jsonl</code>. Say "cut" to have the host sign off.</p>
+      <code>interview-log.jsonl</code>. Say "cut" to have the host sign off. While it runs, Next makes the host
+      turn to that guest, and a note steers the host, one guest or everyone at their next line (only they see
+      it). Notes kept for the whole show are good for a guest's private story: the instructions for every
+      head are seen by every head, the host included.</p>
   </section>
 
   <section data-tab="show">
@@ -1219,11 +1235,39 @@ function renderScene(scene) {
   box.append(title, cast);
 }
 
+let interviewGuests = "";
+async function directInterview(body, done) {
+  try {
+    const r = await api("POST", "/api/interview/note", body);
+    renderInterview(r.interview);
+    toast(done);
+    return true;
+  } catch (e) { toast(e.message, true); return false; }
+}
+
 function renderInterview(show) {
   const box = $("interviewStatus");
   $("interviewControls").hidden = !show;
   $("startInterview").disabled = !!show;
-  if (!show) { box.textContent = ""; return; }
+  if (!show) { box.textContent = ""; interviewGuests = ""; return; }
+  const guests = show.guests.join("\n");
+  if (guests !== interviewGuests) {  // rebuilt only when the cast changes, so a choice in progress stays
+    interviewGuests = guests;
+    const to = $("noteTo"), was = to.value;
+    to.replaceChildren(new Option("Host", "host"), new Option("Everyone", "all"),
+                       ...show.guests.map((g) => new Option(g, g)));
+    to.value = [...to.options].some((o) => o.value === was) ? was : "host";
+    const row = $("interviewNext");
+    row.replaceChildren(row.firstElementChild, ...show.guests.map((g) => {
+      const b = document.createElement("button");
+      b.textContent = g;
+      b.onclick = () => directInterview({ to: g, next: true }, `${show.host} turns to ${g} next`);
+      return b;
+    }));
+  }
+  for (const b of $("interviewNext").querySelectorAll("button")) b.classList.toggle("primary", b.textContent === show.next);
+  $("noteList").textContent = (show.notes || []).map((n) =>
+    `${n.to === "all" ? "Everyone" : n.to === "host" ? show.host : n.to}${n.keep ? " (kept)" : ""}: ${n.text}`).join(" · ");
   const waiting = show.waiting_for_visitor ? " · waiting for the visitor" : "";
   box.textContent = `${show.host} hosting ${show.guests.join(" & ")}${show.demo ? " (demo)" : ""} · ` +
     `beat ${show.beat_no} of ${show.beats}: ${show.beat}${waiting}` +
@@ -1477,6 +1521,13 @@ $("startInterview").onclick = async () => {
     toast("On air");
   } catch (e) { toast(e.message, true); }
 };
+$("sendNote").onclick = async () => {
+  const text = $("noteText").value.trim(), to = $("noteTo").value;
+  if (!text) return;
+  const who = to === "all" ? "everyone" : to === "host" ? "the host" : to;
+  if (await directInterview({ to, text, keep: $("noteKeep").checked }, `Note for ${who}`)) $("noteText").value = "";
+};
+$("noteText").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sendNote").click(); });
 $("endInterview").onclick = async () => {
   try { await api("POST", "/api/interview/end", {}); toast("Signing off"); }
   catch (e) { toast(e.message, true); }

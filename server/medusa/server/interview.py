@@ -66,13 +66,19 @@ def reaction_kind(said) -> str:
     kind = _REACTION_NAMES.get(kind, kind)
     return kind if kind in REACTIONS else ""
 
+# Every guest is in within the first few lines: the intro names them all, and
+# the second guest gets a hello right after the first one's answer. With the
+# second guest held back until beat 4, a three-head show was one long
+# two-hander (Kelp, 2026-12-06).
 DEFAULT_RUNDOWN = [
-    {"beat": "intro", "turns": 1, "goal": "Open the show and introduce {guest1}."},
+    {"beat": "intro", "turns": 1, "guest": 1,
+     "goal": "Open the show in one breath: name all your guests ({guests}), then ask {guest1} one quick question."},
+    {"beat": "guest2_hello", "turns": 1, "guest": 2,
+     "goal": "Bring {guest2} in right away: a quick hello and one question."},
     {"beat": "guest1_promo", "turns": 2, "guest": 1,
      "goal": "Get {guest1} talking about what they're promoting."},
-    {"beat": "guest1_dig", "turns": 4, "guest": 1,
+    {"beat": "guest1_dig", "turns": 3, "guest": 1,
      "goal": "Dig into {guest1}'s weirdest detail. Don't let it go: they're hiding something."},
-    {"beat": "guest2_intro", "turns": 1, "guest": 2, "goal": "Bring in {guest2}."},
     {"beat": "guest2_premise", "turns": 3, "guest": 2,
      "goal": "Get {guest2}'s premise out of them, and press on the strangest part."},
     {"beat": "bit", "turns": 3, "goal": "Run a quick bit or game with both guests."},
@@ -156,6 +162,7 @@ class Interview:
                                 "premise": card.get("premise", ""), "promoting": card.get("promoting", ""),
                                 "hidden_reveal": card.get("hidden_reveal", ""),
                                 "presses": 0, "revealed": False})
+        self._fit_rundown()
         self.beat_index = 0
         self.used = 0              # host turns spent in this beat
         self.turns = 0             # host turns in the show
@@ -166,8 +173,29 @@ class Interview:
         self.reacting_to = ""      # the guest whose line the host may react to, while it plays
         self.over = False
         self.waiting_since = 0.0   # asked the visitor something; when
+        # From the page while the show runs: {"to": "host" | "all" | a guest's
+        # name, "text", "keep"}. One-off notes go with the next line they reach.
+        self.notes: list[dict] = []
+        self.call_next: dict | None = None  # the guest the host must call on next (the page's Next button)
         self.show = time.strftime("%Y-%m-%d %H:%M:%S")
         self.log_file = log_file
+
+    def _fit_rundown(self):
+        """The rundown for the guests there are: beats about a guest who isn't
+        here go, and a guest no beat is about (a third head) gets a quick hello
+        after the others', so nobody waits the whole show to speak."""
+        n = len(self.guests)
+        self.rundown = [b for b in self.rundown if not (isinstance(b.get("guest"), int) and b["guest"] > n)]
+        if self.demo:
+            return  # one quick exchange with the visitor: no hellos
+        covered = {b.get("guest") for b in self.rundown}
+        after = max((i for i, b in enumerate(self.rundown)
+                     if b["beat"] == "intro" or b["beat"].endswith("_hello")), default=-1)
+        for k in range(1, n + 1):
+            if k not in covered:
+                after += 1
+                self.rundown.insert(after, {"beat": f"guest{k}_hello", "turns": 1, "guest": k,
+                                            "goal": f"Bring {{guest{k}}} in right away: a quick hello and one question."})
 
     # --- Where the show is ---
 
@@ -185,7 +213,9 @@ class Interview:
         for i in range(len(self.rundown)):
             name = self.guests[i]["name"] if i < len(self.guests) else "the guest"
             text = text.replace(f"{{guest{i + 1}}}", name)
-        return text.replace("{host}", self.host)
+        names = [g["name"] for g in self.guests] or ["your guest"]
+        everyone = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        return text.replace("{guests}", everyone).replace("{host}", self.host)
 
     def focus(self) -> dict | None:
         """The guest this beat is about, if it's about one."""
@@ -202,6 +232,42 @@ class Interview:
             return None
         said = _words(name)
         return next((g for g in self.guests if said & (_words(g["name"]) | _words(g["head"]))), None)
+
+    # --- The producer (the page, while the show runs) ---
+
+    def direct(self, to: str, text: str = "", keep: bool = False, call_next: bool = False) -> str:
+        """A note from the page for the host ("host"), everyone ("all") or one
+        guest (their name); with `call_next`, the host calls on that guest
+        next. Returns who it went to."""
+        text = " ".join(str(text or "").split())[:500]
+        to = str(to or "host").strip()
+        guest = None if to.lower() in ("host", "all") else self.guest(to)
+        if to.lower() not in ("host", "all") and guest is None:
+            raise ValueError(f"no guest called {to!r} in this show")
+        if call_next:
+            if guest is None:
+                raise ValueError("Next needs a guest")
+            self.call_next = guest
+        if text:
+            self.notes.append({"to": guest["name"] if guest else to.lower(), "text": text, "keep": bool(keep)})
+        if not text and not call_next:
+            raise ValueError("write a note first")
+        self._log({"who": "producer", "to": guest["name"] if guest else to.lower(), "note": text,
+                   "keep": bool(keep), "call_next": bool(call_next)})
+        log.info("interview: producer note to %s%s%s", guest["name"] if guest else to.lower(),
+                 f": {text!r}" if text else "", " (next)" if call_next else "")
+        return guest["name"] if guest else to.lower()
+
+    def _notes_for(self, who: str) -> list[str]:
+        """The notes `who` ("host" or a guest's name) should act on now; one-off
+        ones are used up."""
+        mine = [n for n in self.notes if n["to"] in (who, "all") and who not in n.setdefault("seen", [])]
+        everyone = 1 + len(self.guests)
+        for n in mine:
+            if not n["keep"]:
+                n["seen"].append(who)
+        self.notes = [n for n in self.notes if n["keep"] or len(n.get("seen", [])) < (everyone if n["to"] == "all" else 1)]
+        return [n["text"] for n in mine]
 
     # --- The host ---
 
@@ -225,6 +291,15 @@ class Interview:
             lines.append(f"- {g['name']}: {g['premise'] or 'no premise given; find one'}"
                          + (f" Promoting: {g['promoting']}." if g["promoting"] else "") + secret)
         lines.append("React only to what was actually said: never make up a guest's answer or what they did.")
+        lines.append("Anything you know about a guest from backstage (the room's instructions, their story) is "
+                     "for steering only: never be first to say their problem, backstory or secret. Ask, and let "
+                     "them say it; once they have, it's fair game.")
+        notes = self._notes_for("host")
+        if notes:
+            lines.append("Your producer, off-air (act on this now; never mention the producer or a note): "
+                         + " ".join(notes))
+        if self.call_next and not last:
+            lines.append(f"Turn to {self.call_next['name']} now: they're next_speaker.")
         lines.append("Pick exactly one move:")
         lines += [f"- {m}: {d}" for m, d in MOVES.items()]
         if self.moves:
@@ -277,7 +352,8 @@ class Interview:
         else:
             # Never "none" or a made-up name before the end: the beat's guest,
             # else whoever's been asked least lately.
-            nxt = self.guest(wanted) or self.focus() or self._quietest()
+            nxt = self.call_next or self.guest(wanted) or self.focus() or self._quietest()
+        self.call_next = None
         self.crosstalk = bool(reply.get("crosstalk")) and isinstance(nxt, dict) and len(self.guests) > 1
         if isinstance(nxt, dict) and move in PRESSING:
             nxt["presses"] += 1
@@ -338,6 +414,9 @@ class Interview:
             else:
                 parts.append(f"You have a secret you're NOT ready to tell, so dodge or cover if it comes near: "
                              f"{g['hidden_reveal']}")
+        notes = self._notes_for(g["name"])
+        if notes:
+            parts.append("Off-air direction for this line (never mention it): " + " ".join(notes))
         if self.crosstalk and others:
             parts.append(f"{self.host} invited you to talk to {' and '.join(others)}: say it to them directly.")
         elif others:
@@ -365,4 +444,6 @@ class Interview:
         return {"host": self.host, "guests": [g["name"] for g in self.guests], "demo": self.demo,
                 "beat": self.beat["beat"], "beat_no": min(self.beat_index + 1, len(self.rundown)),
                 "beats": len(self.rundown), "left": self.left(), "moves": self.moves[-6:],
-                "waiting_for_visitor": bool(self.waiting_since), "over": self.over}
+                "waiting_for_visitor": bool(self.waiting_since), "over": self.over,
+                "notes": [{"to": n["to"], "text": n["text"], "keep": n["keep"]} for n in self.notes],
+                "next": self.call_next["name"] if self.call_next else ""}
