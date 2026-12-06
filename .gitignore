@@ -11,3 +11,7 @@ server/medusa/server/personas/*.txt
 !server/medusa/server/personas/robot.txt
 server/medusa/server/characters/
 server/medusa/*.mp3
+
+# Interview mode: your show config and its turn log stay local
+server/medusa/server/interview.json
+server/medusa/server/interview-log.jsonl

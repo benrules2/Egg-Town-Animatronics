@@ -420,8 +420,24 @@
   </section>
 
   <section data-tab="show">
+    <h2>Interview</h2>
+    <div class="row" style="margin-top:0">
+      <button id="startInterview" class="primary">Start the show</button>
+      <label class="switch"><input type="checkbox" id="interviewDemo"> Demo: interview the visitor first</label>
+    </div>
+    <div id="interviewStatus" class="hint"></div>
+    <div class="row" id="interviewControls" hidden><button id="endInterview">Sign off</button></div>
+    <p class="hint">One head hosts and drives the show; the others are guests who only speak when the
+      host calls on them. The host, guest cards and rundown are in <code>server/interview.json</code>
+      (copy <code>interview.example.json</code>). Every turn's beat and move is logged to
+      <code>interview-log.jsonl</code>. Say "cut" to have the host sign off.</p>
+  </section>
+
+  <section data-tab="show">
     <h2>Conversation</h2>
     <label class="switch"><input type="checkbox" id="conversation"> Heads talk to each other</label>
+    <label class="switch" style="margin-top:8px"><input type="checkbox" id="reactions">
+      Listeners react while a head talks (a laugh, "mm", "yeah", "okay", "oh")</label>
     <label class="slider" style="margin-top:12px"><span>Lines before they wait for a person
       <b id="maxLinesVal"></b></span>
       <input type="range" id="maxLines" min="1" max="12" step="1"></label>
@@ -865,8 +881,10 @@ function render(s) {
   renderScenarios(s);
   renderHome(s);
   renderScene(s.scene);
+  renderInterview(s.interview);
   renderPaused(s.paused);
   $("conversation").checked = s.conversation;
+  $("reactions").checked = s.reactions !== false;
   $("webSearch").checked = s.web_search;
   $("webSearch").disabled = !s.search_key;
   if (!s.search_key) $("webSearchHint").textContent = "Needs TAVILY_API_KEY in server/.env.";
@@ -1149,6 +1167,7 @@ async function updateHead(id, changes) {
 }
 
 $("conversation").onchange = (e) => update({ conversation: e.target.checked });
+$("reactions").onchange = (e) => update({ reactions: e.target.checked });
 $("webSearch").onchange = (e) => update({ web_search: e.target.checked });
 $("maxLines").oninput = (e) => ($("maxLinesVal").textContent = e.target.value);
 $("maxLines").onchange = (e) => update({ max_lines: +e.target.value });
@@ -1189,6 +1208,17 @@ function renderScene(scene) {
   const cast = document.createElement("div");
   cast.textContent = Object.entries(scene.roles).map(([head, r]) => `${head} as ${r.character}`).join(" · ");
   box.append(title, cast);
+}
+
+function renderInterview(show) {
+  const box = $("interviewStatus");
+  $("interviewControls").hidden = !show;
+  $("startInterview").disabled = !!show;
+  if (!show) { box.textContent = ""; return; }
+  const waiting = show.waiting_for_visitor ? " · waiting for the visitor" : "";
+  box.textContent = `${show.host} hosting ${show.guests.join(" & ")}${show.demo ? " (demo)" : ""} · ` +
+    `beat ${show.beat_no} of ${show.beats}: ${show.beat}${waiting}` +
+    (show.moves.length ? ` · moves: ${show.moves.join(", ")}` : "");
 }
 
 // --- Show: who's on ---
@@ -1431,6 +1461,16 @@ $("startScene").onclick = async () => {
     toast("Places, everyone");
     renderScene({ planning: true });
   } catch (e) { toast(e.message, true); }
+};
+$("startInterview").onclick = async () => {
+  try {
+    await api("POST", "/api/interview", { demo: $("interviewDemo").checked });
+    toast("On air");
+  } catch (e) { toast(e.message, true); }
+};
+$("endInterview").onclick = async () => {
+  try { await api("POST", "/api/interview/end", {}); toast("Signing off"); }
+  catch (e) { toast(e.message, true); }
 };
 $("endScene").onclick = async () => {
   try { await api("POST", "/api/scene/end", {}); toast("Curtain"); }
@@ -2904,6 +2944,7 @@ setInterval(async () => {
     renderMeet(state);
     renderHome(state);
     renderScene(s.scene);
+    renderInterview(s.interview);
     renderPaused(s.paused);
     // Redraw the cards only when a head or a character changes, so typing isn't interrupted.
     changed ? renderHeadCards(state) : renderHeads(s.heads);

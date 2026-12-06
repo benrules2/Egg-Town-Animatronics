@@ -5,17 +5,22 @@ For tuning the dialogue.
     python dryrun.py scene "let's act out a shakespeare play"
     python dryrun.py chat "the best food in Toronto"
     python dryrun.py scene "a heist" --heads max alex --cut-after 5
+    python dryrun.py interview                  # interview.json's host and guests
+    python dryrun.py interview --demo --visitor "I'm Pat, I'm a dentist"
 
 Each line is one chat-model call; it paces itself to stay under the per-minute
 chat limit.
 """
 
 import argparse
+import json
 import random
 import time
 from pathlib import Path
 
+import interview
 import pipeline
+import keysetup
 import room
 
 PERSONAS = Path(__file__).parent / "personas"
@@ -24,11 +29,12 @@ MIN_CALL_GAP_S = 3.2
 
 
 class Head:
-    def __init__(self, name: str, persona: str, client, scene_ref: dict):
+    def __init__(self, name: str, persona: str, client, scene_ref: dict, slug: str = "", model: str = ""):
         self.name = name
         self.persona = persona
+        self.slug = slug
         self.last_spoke = 0
-        self.brain = pipeline.Brain(client, self.prompt)
+        self.brain = pipeline.Brain(client, self.prompt, model=lambda: model)
         self.scene_ref = scene_ref  # {"scene": ...}, shared
         self.others: list["Head"] = []
 
@@ -46,36 +52,65 @@ class DryRun:
     def __init__(self, names: list[str]):
         self.client = pipeline.make_client()
         self.ref: dict = {}
-        self.heads = [Head(n.title(), (PERSONAS / f"{n}.txt").read_text(encoding="utf-8").strip(), self.client, self.ref)
-                      for n in names]
+        self.heads = []
+        for n in names:
+            # A character's own title and model, as on the server.
+            info = PERSONAS.parent / "characters" / n / "character.json"
+            info = json.loads(info.read_text(encoding="utf-8")) if info.exists() else {}
+            self.heads.append(Head(info.get("title") or n.title(),
+                                   (PERSONAS / f"{n}.txt").read_text(encoding="utf-8").strip(),
+                                   self.client, self.ref, n, info.get("model", "")))
         for h in self.heads:
             h.others = [o for o in self.heads if o is not h]
         self.lines = 0
         self.last_call = 0.0
+        self.reactions = False  # --reactions: ask how the listeners react to each line
+        self.show = ""          # in an interview: "an interview show hosted by ..."
+        self.recent: list[str] = []
 
     def label(self, head: Head) -> str:
         """As room.py: "Ivy (as Evelyn)" during a scene."""
         role = (self.ref.get("scene") or {}).get("roles", {}).get(head.name)
         return f"{head.name} (as {role['character']})" if role and role.get("character") not in (None, head.name) else head.name
 
-    def say(self, head: Head, pending: list[tuple[str | None, str]], note: str = "") -> str:
+    def pace(self):
         wait = self.last_call + MIN_CALL_GAP_S - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         self.last_call = time.monotonic()
+
+    def say(self, head: Head, pending: list[tuple[str | None, str]], note: str = "", sentences: int = 0) -> str:
+        self.pace()
         names, own = [h.name for h in self.heads], [head.name]
         if self.ref.get("scene"):
             names += [r["character"] for r in self.ref["scene"]["roles"].values()]
             own.append(self.ref["scene"]["roles"].get(head.name, {}).get("character", ""))
-        said = " ".join(head.brain.chunks(pending, names, own))
+        pieces = list(head.brain.chunks(pending, names, own))
+        said = " ".join(pieces[:sentences] if sentences else pieces)
         self.lines += 1
         head.last_spoke = self.lines
         print(f"\n{head.name}: {said}" + (f"\n    ({note})" if note else ""))
+        self.listen(head, said, getattr(self, "host", None))
         if said:
             head.brain.said(said)
             for o in head.others:
                 o.brain.hear(self.label(head), said)
         return said
+
+    def listen(self, head: Head, said: str, leave_out: Head | None = None):
+        """--reactions: the other heads' listening reactions (as Room._listener_reactions)."""
+        self.recent = (self.recent + [f"{head.name}: {said}"])[-6:]
+        listeners = [h for h in self.heads if h is not head and h is not leave_out]
+        if not (self.reactions and said and listeners):
+            return
+        self.pace()
+        picks = pipeline.pick_reactions(self.client, head.name, said,
+                                        [(h.name, pipeline.persona_bio(h.persona, 120)) for h in listeners],
+                                        self.recent[:-1], self.show)
+        heard = [f"{h.name}: {k}" for h in listeners if (k := interview.reaction_kind(picks.get(h.name)))
+                 and random.random() < interview.REACTION_KEEP[k]]
+        if heard:
+            print(f"    (listening: {', '.join(heard)})")
 
     def person(self, text: str):
         print(f"\nPERSON: {text}")
@@ -130,6 +165,58 @@ class DryRun:
             h.brain.hear(None, f'[The scene "{scene["title"]}" is over. You are yourselves again.]')
         print("\n=== scene over")
 
+    def interview(self, config: dict, demo: bool, visitor: str):
+        """As Room's interview mode: the first head hosts, the rest are guests."""
+        host = self.heads[0]
+        order = [c.get("character") for c in config.get("guests") or []]
+        guests = sorted(self.heads[1:], key=lambda h: order.index(h.slug) if h.slug in order else len(order))
+        show = interview.Interview(config, host.name, [(g.name, g.slug) for g in guests], demo)
+        self.show = f"an interview show hosted by {show.host}"
+        print(f"=== {show.host} hosts {', '.join(g['name'] for g in show.guests)}" + (" (demo)" if demo else ""))
+        heard, silent = "", False
+        while not show.over:
+            self.pace()
+            t = time.monotonic()
+            try:
+                reply = host.brain.json_reply(show.host_note(heard, "", silent))
+            except Exception as e:
+                print(f"\n(host's JSON failed: {e})")
+                reply = {}
+            out = show.apply_host(reply)
+            print(f"\n{host.name}: {out['line']}\n    (beat {show.asked_in}, {out['move']} -> "
+                  f"{out['next']['name'] if isinstance(out['next'], dict) else out['next'] or 'end'}"
+                  f"{', crosstalk' if out['crosstalk'] else ''}; {time.monotonic() - t:.1f}s)")
+            if out.get("reaction"):
+                # Made while the guest is still talking, and said over their line.
+                print(f"    ({host.name} reacts to that line: {out['reaction']})")
+            if out["line"]:
+                host.brain.said(out["line"])
+                for o in host.others:
+                    o.brain.hear(host.name, out["line"])
+                self.listen(host, out["line"])
+            heard, silent = "", False
+            if out["next"] == interview.VISITOR:
+                show.heard_visitor()
+                if visitor:
+                    self.person(visitor)
+                    heard = visitor
+                else:
+                    print("\n(the visitor says nothing)")
+                    silent = True
+                continue
+            if not isinstance(out["next"], dict):
+                continue
+            g = out["next"]
+            head = next(h for h in self.heads if h.name == g["head"])
+            reveal = g["hidden_reveal"] and not g["revealed"] and g["presses"] >= interview.PRESSES_TO_REVEAL
+            # The host picks its own reaction to a guest, with its next move.
+            self.host = host
+            said = self.say(head, [(None, show.guest_note(g))], f"pressed {g['presses']}x"
+                            + (", REVEAL" if reveal else ""), config.get("guest_max_sentences", 2))
+            self.host = None
+            show.guest_said(g, said)
+        print("\n=== signed off")
+
     def chat(self, topic: str, lines: int):
         first = self.heads[0]
         others = " and ".join(h.name for h in first.others)
@@ -144,15 +231,33 @@ class DryRun:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("mode", choices=["scene", "chat"])
-    p.add_argument("prompt", help="what to act out, or what to talk about")
-    p.add_argument("--heads", nargs="+", default=["max", "alex", "ivy"], help="persona names")
+    p.add_argument("mode", choices=["scene", "chat", "interview"])
+    p.add_argument("prompt", nargs="?", default="", help="what to act out, or what to talk about")
+    p.add_argument("--heads", nargs="+", help="persona names (interview: the host first; default: "
+                                               "interview.json's host and guests)")
+    p.add_argument("--demo", action="store_true", help="interview: demo mode (the visitor first)")
+    p.add_argument("--config", type=Path, help="interview: a config to try (default interview.json)")
+    p.add_argument("--reactions", action="store_true", help="show how the listeners react to each line")
+    p.add_argument("--visitor", default="", help="interview --demo: what the visitor says (default: nothing)")
     p.add_argument("--cut-after", type=int, help="scene: say 'cut' after this many lines")
     p.add_argument("--lines", type=int, default=8, help="chat: how many lines")
     p.add_argument("--after", help="scene: something a person says once it's over")
     args = p.parse_args()
+    keysetup.load_env(Path(__file__).parent / ".env")  # the keys, as the server reads them
 
-    run = DryRun(args.heads)
+    if args.mode == "interview":
+        path = args.config or Path(__file__).parent / "interview.json"
+        config = interview.load(path if path.exists() else path.with_name("interview.example.json"))
+        heads = args.heads or [config["host"]["character"]] + [c["character"] for c in config["guests"]
+                                                                  if c.get("character")]
+        run = DryRun(heads)
+        run.reactions = args.reactions
+        run.interview(config, args.demo or config.get("demo"), args.visitor)
+        return
+    if not args.prompt:
+        p.error("say what to act out or talk about")
+    run = DryRun(args.heads or ["max", "alex", "ivy"])
+    run.reactions = args.reactions
     if args.mode == "scene":
         run.scene(args.prompt, args.cut_after)
         if args.after:
