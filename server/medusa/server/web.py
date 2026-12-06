@@ -545,11 +545,8 @@ class WebApp:
         return {"ok": True, "stopped": stopped, "paused": self.room.paused()}
 
     def fresh_start(self, body: dict) -> dict:
-        """Everyone stops and forgets the conversation so far (Room.fresh_start);
-        with {"instructions": true}, the instructions for every head go too."""
-        if body.get("instructions"):
-            self.settings.update({"instructions": "", "nudge_quiet_s": 0})
-            log.info("instructions for every head cleared")
+        """Everyone stops and forgets the conversation so far (Room.fresh_start).
+        The instructions for every head stay: their own Clear button takes them."""
         forgot = self.room.fresh_start()
         return {**self.state(), "forgot": forgot}
 
