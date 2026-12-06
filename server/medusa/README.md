@@ -118,6 +118,42 @@ Don't also start `./run.sh` by hand while pm2 runs it: the ports are taken.
 - `/stage?camera` is the camera extra: no heads, just a phone's rear camera, its latest
   frame (every 15 seconds) shown to every head whose model can see, every ~5 lines.
 
+## Interview mode
+
+A talk show instead of free-running banter: one head hosts and always drives, and the
+others are guests who speak only when the host calls on them. After every guest line it's
+the host's turn again.
+
+- Copy `server/interview.example.json` to `server/interview.json`. Set the host's character
+  (and optionally a different `voice`), and write a card for each guest: `premise`,
+  `promoting`, and a `hidden_reveal` they give up only after the host has pressed them twice
+  (with `skeptical_repeat` or `literal_followup`).
+- The `rundown` is the show's beats in order (intro, guest 1's promo, digging into guest 1,
+  bringing in guest 2, guest 2's premise, a bit, plugs, sign-off), each with a budget of host
+  turns. Each host turn the host's model returns `{"move", "next_speaker", "line"}`, picking
+  one of `skeptical_repeat`, `literal_followup`, `word_correction`, `callback` or `steamroll`
+  (which moves on to the next beat early).
+- Start it from **Show → Interview**. **Demo** (or `"demo": true`) runs the short rundown:
+  the host asks the visitor in front of the heads their name and job, then has a guest
+  react to the answer. Say "cut" to have the host sign off.
+- While a guest talks, the host reacts the way a listener does: a laugh, an "mm", "yeah",
+  "okay" or a surprised "oh", picked with its next move (or none) and said over the guest's
+  line, at a sentence break, or over the punchline for a laugh. The other guests react too
+  (see below). `"reactions": false` turns that off for the show.
+- Each turn's beat, move and reaction go to the log and to `server/interview-log.jsonl`, so you can
+  see which moves land.
+- Try a show text-only, with no heads: `python dryrun.py interview` (`--demo --visitor
+  "I'm Pat, a dentist"`; `--config` to try another file).
+
+### Listening reactions
+
+Outside a show too, heads that aren't talking react to the one that is: a laugh, an "mm",
+"yeah", "okay" or "oh", said over the line (Show → Conversation → "Listeners react").
+The small judge model picks one (or none) for each listener as soon as the line's text is
+ready, while it still plays; background "mm"s are thinned out at random, and at most two
+listeners react to one line. Each line's picks are in the log (`listening to ...`), and
+`python dryrun.py chat "..." --reactions` shows them text-only.
+
 ## Smoke test without AI
 
 Two terminals:

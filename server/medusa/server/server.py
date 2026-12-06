@@ -557,6 +557,8 @@ def load_ai(args):
         hands_over=lambda text, names: pipeline.hands_over(client, text, names),
         addressed=lambda text, names, recent: pipeline.addressed(client, text, names, recent),
         should_continue=lambda names, history: pipeline.should_continue(client, names, history),
+        pick_reactions=lambda speaker, line, listeners, recent, show="": pipeline.pick_reactions(
+            client, speaker, line, listeners, recent, show),
         find_poem=lambda request: pipeline.find_poem(client, request),
         hive_text=lambda request, names, recent: pipeline.hive_text(
             client, request, names, recent,
@@ -590,6 +592,9 @@ def start_web(args, ai, room, loop: asyncio.AbstractEventLoop):
     async def scene_status():
         return room.scene_status()
 
+    async def interview_status():
+        return room.interview_status()
+
     api = SimpleNamespace(
         status=lambda: on_loop(status()),
         say=lambda text, device_id, voice=None, together=False:
@@ -602,6 +607,9 @@ def start_web(args, ai, room, loop: asyncio.AbstractEventLoop):
         scene_status=lambda: on_loop(scene_status()),
         start_scene=lambda request: on_loop(room.start_scene(request)),
         end_scene=lambda: on_loop(room.end_scene()),
+        interview_status=lambda: on_loop(interview_status()),
+        start_interview=lambda demo=None: on_loop(room.start_interview(demo)),
+        end_interview=lambda: on_loop(room.end_interview()),
         wrap_up=lambda: on_loop(room.wrap_up()),
         stop=lambda pause=None: on_loop(room.stop(pause)),
         paused=lambda: room.paused,
