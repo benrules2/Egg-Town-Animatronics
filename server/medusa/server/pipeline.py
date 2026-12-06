@@ -854,13 +854,16 @@ HANDS_OVER = """Robot heads named {names} are chatting with people in a room. A 
 
 Usually one head answers a person and then they all wait for the person to speak again. Is the person instead \
 explicitly asking the heads to talk TO EACH OTHER for a while: interview one another, discuss or debate something \
-between them, quiz each other, chat amongst themselves, or otherwise carry on a back-and-forth without them?
+between them, quiz each other, chat amongst themselves, or otherwise carry on a back-and-forth without them? \
+That includes asking one head to put questions to the others, host them, or run the show with them as guests.
 
 Only "yes" if the person asks for an exchange between heads. Questions to the heads, even about another head, \
 asking all of them for their answer, or asking one head for more, are "no": the person wants the answer.
 
 Examples:
 "Theo, interview Mr Pumpkin about being a pumpkin" -> yes
+"Mr Pumpkin, can you ask Dracula a few things about himself?" -> yes
+"Dracula, you're the host tonight, so get your guests talking" -> yes
 "You two discuss whether cats are better than dogs" -> yes
 "Think hard about some party games, then play one with each other" -> yes
 "Keep chatting amongst yourselves, I'm just listening" -> yes
@@ -874,9 +877,27 @@ Examples:
 Answer only yes or no."""
 
 
+# A head asked to host or question the others: yes without asking the model,
+# which said no to "Theo, can you ask some questions to your guests?" (Dec 4).
+HOSTING = re.compile(
+    r"\binterview\b|\bask (?:(?:some|a few|a couple of|any|more) )?(?:more )?questions\b|"
+    r"\bask (?:each other|one another|your guests|the others|the other heads|them|him|her)\b|"
+    r"\b(?:you'?re|you are) (?:the |our )?host\b|\bget (?:your|the) guests\b|"
+    r"\b(?:show|podcast) to run\b|\brun (?:the|your|this) (?:show|podcast)\b", re.IGNORECASE)
+# But not the person asking: "Can I ask you some questions?"
+PERSON_ASKS = re.compile(r"\b(?:i|we|let me|let us|let's)\b[^.?!]{0,15}\b(?:ask|interview)\b", re.IGNORECASE)
+
+
+def is_hosting(text: str) -> bool:
+    return bool(HOSTING.search(text)) and not PERSON_ASKS.search(text)
+
+
 def hands_over(client: cohere.ClientV2, text: str, names: list[str]) -> bool:
     """Is the person asking the heads to carry on between themselves (room.
     Room._decide_next), rather than to answer them? No if it can't be asked."""
+    if is_hosting(text):
+        log.info("does %r hand the floor to the heads? yes (hosting)", text)
+        return True
     try:
         res = client.chat(model=CHAT_MODEL,
                           messages=[{"role": "user", "content": HANDS_OVER.format(names=", ".join(names), text=text)}],
@@ -1938,6 +1959,12 @@ class Brain:
             self.history.append({"role": "assistant", "content": text})
             self.lines += 1
             self._trim()
+
+    def forget(self):
+        """Everything heard and said so far (Fresh start). The next request
+        with the camera on gets a fresh glance."""
+        self.history = []
+        self.lines = GLANCE_EVERY
 
     def _trim(self):
         self.history = self.history[-self.max_turns * 2:]

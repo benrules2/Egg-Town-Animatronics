@@ -2830,6 +2830,39 @@ class Room:
                                                                pending=[(None, cue)])))
         return True
 
+    async def fresh_start(self) -> int:
+        """Fresh start (Home): everyone stops, then forgets the conversation so
+        far: each head's history, the room's recent lines, what characters
+        remembered from heads they left, and any hand-over or nudge under way.
+        Old context kept leaking into new occasions otherwise, until a restart.
+        Returns how many heads forgot."""
+        await self.stop()
+        for head in list(self.heads.values()) + list(self.bridges.values()):
+            if head.brain:
+                head.brain.forget()
+            head.last_asked = False
+        self.memories.clear()
+        self.recent.clear()
+        self.recent_acks.clear()
+        self.handed_over_at = 0.0
+        self.wrapping = False
+        self.instructions_changed()
+        log.info("fresh start: the heads forgot the conversation so far")
+        return len(self.heads)
+
+    async def converse(self, topic: str) -> bool:
+        """Starts the heads talking to each other about `topic`."""
+        heads = list(self.heads.values())
+        self._ready(heads)
+        await self._cut_off("a new topic")
+        first = min(heads, key=lambda h: h.last_spoke)
+        others = [self.name(h) for h in heads if h is not first]
+        cue = (f"Start a conversation with {' and '.join(others)} about: {topic}" if others
+               else f"Say something about: {topic}")
+        self.talking = self._task(self._converse(Turn(self, responder=first,
+                                                               pending=[(None, cue)])))
+        return True
+
     def instructions_changed(self):
         """New instructions from the page: the quiet clock starts over."""
         self.nudged_at = time.monotonic()

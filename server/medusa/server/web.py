@@ -544,6 +544,15 @@ class WebApp:
         stopped = self.room.stop(None if pause is None else bool(pause))
         return {"ok": True, "stopped": stopped, "paused": self.room.paused()}
 
+    def fresh_start(self, body: dict) -> dict:
+        """Everyone stops and forgets the conversation so far (Room.fresh_start);
+        with {"instructions": true}, the instructions for every head go too."""
+        if body.get("instructions"):
+            self.settings.update({"instructions": "", "nudge_quiet_s": 0})
+            log.info("instructions for every head cleared")
+        forgot = self.room.fresh_start()
+        return {**self.state(), "forgot": forgot}
+
     def scene(self, action: str, body: dict) -> dict:
         if action == "end":
             if not self.room.end_scene():
@@ -878,6 +887,8 @@ def make_handler(app: WebApp):
                     return self._json(app.converse(self._body()))
                 if method == "POST" and url.path == "/api/instructions":
                     return self._json(app.instructions(self._body()))
+                if method == "POST" and url.path == "/api/fresh-start":
+                    return self._json(app.fresh_start(self._body()))
                 if method == "POST" and url.path == "/api/share":
                     return self._json(app.share(self._body()))
                 if method == "POST" and url.path == "/api/camera":

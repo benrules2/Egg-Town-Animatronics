@@ -56,6 +56,8 @@ class LogBuffer(logging.Handler):
         super().__init__()
         self.lines: collections.deque = collections.deque(maxlen=size)
         self.count = 0
+        # Lines up to here are hidden from the heads (Fresh start), not from the Server tab.
+        self.forgotten = 0
         self.mutex = threading.Lock()
 
     def emit(self, record: logging.LogRecord):
@@ -68,6 +70,10 @@ class LogBuffer(logging.Handler):
         with self.mutex:
             self.count += 1
             self.lines.append((self.count, record.created, record.levelname, msg))
+
+    def forget(self):
+        with self.mutex:
+            self.forgotten = self.count
 
     def since(self, after: int) -> tuple[list, int]:
         """Lines numbered after `after`, and the latest number."""
@@ -83,9 +89,9 @@ IP_ADDRESS = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:[0-9a-f]{1,4}:){3,7}[
 
 def read_log(contains: str = "", lines: int = 60) -> dict:
     """The heads' read_server_log tool: the latest log lines (since the server
-    started), optionally only those containing `contains`. IP addresses are
-    left out: this goes to the LLM."""
-    found, _ = LOG_BUFFER.since(0)
+    started, or the last Fresh start), optionally only those containing
+    `contains`. IP addresses are left out: this goes to the LLM."""
+    found, _ = LOG_BUFFER.since(LOG_BUFFER.forgotten)
     if contains:
         found = [line for line in found if contains.lower() in line[3].lower()]
     else:
@@ -142,10 +148,57 @@ def rms(pcm: bytes) -> float:
     return math.sqrt(sum((s - mean) ** 2 for s in samples) / len(samples))
 
 
+class StreamVad:
+    """Silero VAD run frame by frame (16 kHz), for whether a voice is in each
+    frame. In a noisy room (kids, a TV) the energy gate alone heard "speech"
+    for the full 15s cap; Silero hears that there's no voice in it. Its own
+    model, as it keeps state between chunks. Off without the silero-vad
+    package (or --no-vad-end)."""
+    CHUNK = 512        # samples Silero takes at 16 kHz
+    THRESHOLD = 0.5
+
+    def __init__(self):
+        from silero_vad import load_silero_vad
+        import numpy as np
+        import torch
+        self.np, self.torch = np, torch
+        self.model = load_silero_vad()
+        self.reset()
+
+    @classmethod
+    def load(cls, args) -> "StreamVad | None":
+        if not getattr(args, "vad_end", True):
+            return None
+        try:
+            return cls()
+        except ImportError:
+            return None
+
+    def reset(self):
+        self.model.reset_states()
+        self.buf = self.np.zeros(0, dtype=self.np.float32)
+        self.last = False
+
+    def feed(self, pcm: bytes) -> bool:
+        """Whether there's a voice in this frame (in any whole chunk it completes)."""
+        audio = self.np.frombuffer(pcm, "<i2").astype(self.np.float32) / 32768
+        self.buf = self.np.concatenate([self.buf, audio - audio.mean()])  # the mic sits at a DC offset
+        heard = None
+        with self.torch.no_grad():
+            while len(self.buf) >= self.CHUNK:
+                p = float(self.model(self.torch.from_numpy(self.buf[:self.CHUNK].copy()), 16000))
+                self.buf = self.buf[self.CHUNK:]
+                heard = bool(heard) or p > self.THRESHOLD
+        if heard is not None:
+            self.last = heard
+        return self.last
+
+
 class Endpointer:
     """Energy VAD: speech starts when a frame is well above the noise floor, and
     the utterance ends after enough trailing silence. A shorter silence first
-    reports a pause, so a reply can get a head start."""
+    reports a pause, so a reply can get a head start. With Silero (StreamVad),
+    "silence" is any frame without a voice in it, however loud the room is."""
 
     def __init__(self, args):
         self.ratio = args.speech_ratio
@@ -163,6 +216,7 @@ class Endpointer:
         self.heard: list[float] | None = None
         self.last_clarity = 0.0  # clarity() of the utterance that just ended
         self.started = 0.0       # when the current (or last) speech started
+        self.vad = StreamVad.load(args)
         self.reset()
 
     def clarity(self) -> float:
@@ -188,6 +242,7 @@ class Endpointer:
         self.paused = False
         self.loud_run = 0
         self.voiced_sum = 0.0
+        self.vad_heard = False  # Silero has heard a voice in this utterance
 
     def feed(self, pcm: bytes, motors: bool = False) -> tuple[str, bytes] | None:
         """("pause", speech so far) after a short silence, when it may be over;
@@ -222,10 +277,22 @@ class Endpointer:
                 self.voiced_sum = level * self.loud_run
                 self.started = time.monotonic()
                 self.silence_frames = 0
+                if self.vad:
+                    self.vad.reset()
+                    for frame in self.preroll:
+                        self.vad.feed(frame)
                 log.info("speech start (level %.0f, noise %.0f)", level, self.noise)
             return None
 
         self.frames.append(pcm)
+        # Once Silero has heard their voice, loud but voiceless frames (chatter
+        # across the room, a TV) are silence. Not before: it misses some quiet
+        # openers ("hey Theo"), and ending on those cut the name off the request.
+        if self.vad:
+            if self.vad.feed(pcm):
+                self.vad_heard = True
+            elif self.vad_heard:
+                voiced = False
         if voiced:
             self.speech_frames += 1
             self.voiced_sum += level
@@ -592,6 +659,11 @@ def start_web(args, ai, room, loop: asyncio.AbstractEventLoop):
     async def scene_status():
         return room.scene_status()
 
+    async def fresh_start():
+        forgot = await room.fresh_start()
+        LOG_BUFFER.forget()
+        return forgot
+
     async def interview_status():
         return room.interview_status()
 
@@ -612,6 +684,7 @@ def start_web(args, ai, room, loop: asyncio.AbstractEventLoop):
         end_interview=lambda: on_loop(room.end_interview()),
         wrap_up=lambda: on_loop(room.wrap_up()),
         stop=lambda pause=None: on_loop(room.stop(pause)),
+        fresh_start=lambda: on_loop(fresh_start()),
         paused=lambda: room.paused,
         preview=lambda device_id, key, value: on_loop(room.preview(device_id, key, value)),
         save_calibration=lambda device_id, values: on_loop(room.save_calibration(device_id, values)),
@@ -706,6 +779,8 @@ async def main():
     p.add_argument("--pause-ms", type=int, default=360,
                    help="silence after which --ai starts on a reply early, in case they've finished")
     p.add_argument("--max-utterance-ms", type=int, default=15000)
+    p.add_argument("--no-vad-end", dest="vad_end", action="store_false",
+                   help="end utterances on loudness alone, not on Silero hearing no voice")
     args = p.parse_args()
     if args.reply:
         args.reply_audio = load_wav(args.reply)

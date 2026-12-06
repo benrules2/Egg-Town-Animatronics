@@ -338,6 +338,16 @@
       nudge is picked for you.</p>
   </section>
 
+  <section data-tab="home" class="admin-only">
+    <h2>Fresh start</h2>
+    <div class="row">
+      <button id="freshStart">Fresh start</button>
+      <label id="freshOrdersRow" hidden><input type="checkbox" id="freshOrders" checked> and clear the instructions</label>
+    </div>
+    <p class="hint">Everyone stops and forgets what's been said so far, so nothing from earlier leaks into what's
+      next. Characters, voices, scenarios and shared knowledge stay as they are.</p>
+  </section>
+
   <section data-tab="home" id="setupSec" hidden>
     <h2>Setup</h2>
     <ul class="checklist" id="setup"></ul>
@@ -1368,6 +1378,7 @@ function renderHome(s) {
   if (s.role === "guest") return;
   renderBoard(s.board || []);
   $("clearOrders").hidden = !s.instructions;
+  $("freshOrdersRow").hidden = !s.instructions;
   if (document.activeElement !== $("ordersText") && !ordersDirty) {
     $("ordersText").value = s.instructions || "";
     $("ordersWhen").value = String(s.nudge_quiet_s || 0);
@@ -1543,6 +1554,21 @@ $("giveOrders").onclick = () => saveOrders($("ordersText").value.trim(), Number(
 $("clearOrders").onclick = () => {
   $("ordersText").value = "";
   saveOrders("", 0);
+};
+$("freshStart").onclick = async () => {
+  const instructions = !!state.instructions && $("freshOrders").checked;
+  $("freshStart").disabled = true;
+  try {
+    render(await api("POST", "/api/fresh-start", { instructions }));
+    if (instructions) {
+      ordersDirty = false;
+      $("ordersText").value = "";
+    }
+    renderHome(state);
+    toast(instructions ? "Fresh start: everything forgotten, instructions cleared"
+                       : "Fresh start: the heads forgot everything said so far");
+  } catch (e) { toast(e.message, true); }
+  $("freshStart").disabled = false;
 };
 
 // --- All together ---
