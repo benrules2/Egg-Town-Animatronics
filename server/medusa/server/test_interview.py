@@ -42,7 +42,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_default_rundown_order(self):
         self.assertEqual([b["beat"] for b in interview.DEFAULT_RUNDOWN],
-                         ["intro", "guest1_promo", "guest1_dig", "guest2_intro", "guest2_premise", "bit",
+                         ["intro", "guest2_hello", "guest1_promo", "guest1_dig", "guest2_premise", "bit",
                           "plugs", "sign_off"])
 
     def test_bad_rundown(self):
@@ -75,7 +75,7 @@ class ShowTests(unittest.TestCase):
 
     def test_bad_move_and_speaker_fall_back(self):
         s = show()
-        s.beat_index = 1  # guest1_promo: guest 1 is Mr Pumpkin (by head order)
+        s.beat_index = 2  # guest1_promo: guest 1 is Mr Pumpkin (by head order)
         out = s.apply_host({"move": "monologue", "next_speaker": "Gandalf", "line": "So."})
         self.assertEqual(out["move"], "literal_followup")
         self.assertIs(out["next"], s.guests[0])
@@ -100,6 +100,8 @@ class ShowTests(unittest.TestCase):
     def test_budget_then_next_beat(self):
         s = show()
         s.apply_host({"move": "callback", "next_speaker": "Dracula", "line": "Hi."})  # intro: 1 turn
+        self.assertEqual(s.beat["beat"], "guest2_hello")
+        s.apply_host({"move": "callback", "next_speaker": "Mr Pumpkin", "line": "Hi."})
         self.assertEqual(s.beat["beat"], "guest1_promo")
         s.apply_host({"move": "callback", "next_speaker": "Dracula", "line": "Hi."})
         self.assertEqual((s.beat["beat"], s.left()), ("guest1_promo", 1))
@@ -108,9 +110,9 @@ class ShowTests(unittest.TestCase):
 
     def test_steamroll_moves_on_now(self):
         s = show()
-        s.beat_index = 2  # guest1_dig: 4 turns
+        s.beat_index = 3  # guest1_dig: 3 turns
         s.apply_host({"move": "steamroll", "next_speaker": "Dracula", "line": "Moving on."})
-        self.assertEqual(s.beat["beat"], "guest2_intro")
+        self.assertEqual(s.beat["beat"], "guest2_premise")
 
     def test_sign_off_ends_it(self):
         s = show()
@@ -429,6 +431,68 @@ class JsonReplyTests(unittest.TestCase):
         self.assertTrue(sent["messages"][-1]["content"].endswith("JSON please]"))
         self.assertEqual(sent["response_format"], {"type": "json_object"})
         self.assertEqual(brain.history[-1]["content"], 'Dracula said: "Good evening."')  # not remembered
+
+
+
+class EveryoneInEarlyTests(unittest.TestCase):
+    def test_both_guests_speak_in_the_first_two_host_turns(self):
+        s = show()
+        self.assertIn("Mr Pumpkin and Count Dracula", s.host_note())
+        first = s.apply_host({"move": "callback", "next_speaker": "", "line": "Welcome!"})
+        second = s.apply_host({"move": "callback", "next_speaker": "", "line": "And you?"})
+        self.assertEqual({first["next"]["name"], second["next"]["name"]}, {"Count Dracula", "Mr Pumpkin"})
+
+    def test_a_third_guest_gets_a_hello_too(self):
+        s = Interview(config(), "Robot", [("Mr Pumpkin", "mr-pumpkin"), ("Dracula", "dracula"), ("Theo", "theo")])
+        beats = [b["beat"] for b in s.rundown]
+        self.assertEqual(beats[:3], ["intro", "guest2_hello", "guest3_hello"])
+        self.assertIn("Theo", s._fill(s.rundown[2]["goal"]))
+
+    def test_one_guest_drops_the_second_guests_beats(self):
+        s = Interview(config(), "Robot", [("Dracula", "dracula")])
+        self.assertFalse(any(b.get("guest") == 2 for b in s.rundown))
+
+
+class ProducerTests(unittest.TestCase):
+    def test_host_note_once(self):
+        s = show()
+        self.assertEqual(s.direct("host", "Ask about the bats."), "host")
+        self.assertIn("Ask about the bats.", s.host_note())
+        self.assertNotIn("Ask about the bats.", s.host_note())
+
+    def test_guest_note_kept_and_private(self):
+        s = show()
+        s.direct("Dracula", "You can't afford the castle.", keep=True)
+        drac = s.guest("Dracula")
+        self.assertIn("can't afford the castle", s.guest_note(drac))
+        self.assertIn("can't afford the castle", s.guest_note(drac))
+        self.assertNotIn("castle", s.host_note())
+        self.assertNotIn("castle", s.guest_note(s.guest("Mr Pumpkin")))
+
+    def test_everyone(self):
+        s = show()
+        s.direct("all", "Talk about snow.")
+        self.assertIn("snow", s.host_note())
+        self.assertIn("snow", s.guest_note(s.guest("Dracula")))
+
+    def test_next_overrides_the_host(self):
+        s = show()
+        s.direct("Mr Pumpkin", call_next=True)
+        self.assertIn("Turn to Mr Pumpkin now", s.host_note())
+        out = s.apply_host({"move": "callback", "next_speaker": "Dracula", "line": "Hi."})
+        self.assertEqual(out["next"]["name"], "Mr Pumpkin")
+        out = s.apply_host({"move": "callback", "next_speaker": "Dracula", "line": "Hi."})
+        self.assertEqual(out["next"]["name"], "Count Dracula")
+
+    def test_unknown_guest_and_empty_note(self):
+        s = show()
+        with self.assertRaises(ValueError):
+            s.direct("Frankenstein", "hi")
+        with self.assertRaises(ValueError):
+            s.direct("host", "  ")
+
+    def test_backstage_rule(self):
+        self.assertIn("never be first to say their problem", show().host_note())
 
 
 if __name__ == "__main__":
