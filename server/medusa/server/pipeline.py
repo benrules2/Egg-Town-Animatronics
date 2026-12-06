@@ -44,7 +44,10 @@ LOCAL_STT_MODEL = "mlx-community/parakeet-tdt-0.6b-v3"
 # Command A+: Cohere's default with a Cohere key. It sees images too, so the
 # Stage share and the camera use it as well.
 COMMAND_A_PLUS = "command-a-plus-05-2026"
-CHAT_MODEL = COMMAND_A_PLUS
+# COHERE_CHAT_MODEL (server/.env) swaps in another Cohere model as the default,
+# e.g. one your key has early access to; COHERE_CHAT_MODEL_LABEL names it on
+# the config page, and COHERE_CHAT_MODEL_SEES=1 says it takes images too.
+CHAT_MODEL = os.getenv("COHERE_CHAT_MODEL") or COMMAND_A_PLUS
 # Small and quick (~0.2s): decides whether another head should reply at all.
 JUDGE_MODEL = "command-r7b-12-2024"
 TTS_MODEL = "mlx-community/OmniVoice-bf16"
@@ -68,13 +71,16 @@ DEEP_THINKING_BUDGET = 1500
 # words in seconds, measured 2026-10-27 on a one-line reply: Command A+ 0.3,
 # GLM 4.7 Flash 0.3 (one 11s stall), DeepSeek V4.1 Flash
 # 0.35-1.0, GLM 5.3 Flash 0.5-0.75, gpt-oss-120b 0.4-1.4, Qwen 3.7 Flash 0.75-1.2.
-MODELS = [["", "Command A+ (Cohere, default)"],
+MODELS = ([["", "Command A+ (Cohere, default)"]] if CHAT_MODEL == COMMAND_A_PLUS else
+          [["", f"{os.getenv('COHERE_CHAT_MODEL_LABEL') or CHAT_MODEL} (Cohere, default)"], [COMMAND_A_PLUS, "Command A+ (Cohere)"]]) + [
           ["z-ai/glm-5.3-flash", "GLM 5.3 Flash (OpenRouter)"], ["z-ai/glm-4.7-flash", "GLM 4.7 Flash (OpenRouter)"],
           ["deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash (OpenRouter)"],
           ["qwen/qwen3.7-flash", "Qwen 3.7 Flash (OpenRouter)"], ["openai/gpt-oss-120b", "gpt-oss-120b (OpenRouter)"]]
 # The ones that take images (Command A+, checked; OpenRouter's
 # input_modalities for the rest): they see the camera's frames themselves.
 VISION_MODELS = {COMMAND_A_PLUS, "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "qwen/qwen3.7-flash"}
+if os.getenv("COHERE_CHAT_MODEL_SEES") == "1":
+    VISION_MODELS.add(CHAT_MODEL)
 # A head that can see gets the camera's latest frame in its conversation every
 # this many lines; only the newest one in its history is sent.
 GLANCE_EVERY = 5

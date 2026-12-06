@@ -50,6 +50,9 @@ none for now), checks the key and saves it. With none, the server shows a form
 for it in the browser at http://localhost:8080 instead.
 - **Cohere** (`COHERE_API_KEY`): Command A+ replies, and Cohere Transcribe for
   speech-to-text off a Mac.
+  `COHERE_CHAT_MODEL` makes another Cohere model the default (with
+  `COHERE_CHAT_MODEL_LABEL` for its name on the config page, and
+  `COHERE_CHAT_MODEL_SEES=1` if it takes pictures).
 - **OpenRouter only** (`OPENROUTER_API_KEY`, no Cohere key): replies from GLM
   4.7 Flash (GLM 5.3 Flash when there's a picture; change them with
   `OPENROUTER_MODEL` / `OPENROUTER_VISION_MODEL`), and speech-to-text locally.
