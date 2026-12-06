@@ -228,7 +228,10 @@ class OpenRouterClient:
                 body["response_format"] = {"type": "json_object"}
             res = httpx.post(OPENROUTER_URL, json=body, timeout=15, headers={"Authorization": f"Bearer {self.key}"})
             if res.status_code != 200:
-                if attempt == 0 and "mandatory" in res.text and model not in _MUST_REASON:
+                # Retried with reasoning on whenever it was off: a check of
+                # _MUST_REASON instead failed the parallel calls (the host's
+                # drafts) that another one had just added the model for.
+                if attempt == 0 and "mandatory" in res.text and reasoning.get("enabled") is False:
                     _MUST_REASON.add(model)
                     continue
                 raise OpenRouterError(f"OpenRouter {model}: {res.status_code} {res.text[:300]}", res.status_code)
@@ -802,6 +805,49 @@ to them), "mm", "yeah", "ok", "oh" (surprised), or "none". Most lines get no rea
 "none" is the usual answer, and at most one or two react. Fit each one's character.
 
 Reply with JSON only, every listener's name as a key: {example}"""
+
+
+FUNNIEST = """You're the producer of a live comedy interview show in the style of an improv podcast. \
+{host} is hosting{guests}. Right now: {goal}
+
+The show so far:
+{recent}
+
+{host}'s possible next lines:
+{drafts}
+
+Which one gets the biggest laugh from a live audience while still doing what the show needs right now? \
+Funny means specific, surprising and committed: a precise absurd detail, taking something said completely \
+literally, a well-timed callback. Not funny: explaining the joke, generic banter, puns for their own sake, \
+saying something about a guest they haven't said yet, or making up what a guest said or did. \
+Shorter wins a tie.
+
+Reply with JSON only: {{"best": <the line's number>, "why": "a few words"}}"""
+# The judge for interview drafts (Room._compose_host): the default chat model.
+# The small judge model picked near enough at random between drafts.
+FUNNY_MODEL = CHAT_MODEL
+
+
+def pick_funniest(client, host: str, goal: str, drafts: list[str], recent: list[str] = (),
+                  guests: list[str] = ()) -> tuple[int, str]:
+    """Which of `drafts` (the host's possible lines) is funniest for the
+    show, and why: (index, reason). (0, "") if it can't be asked."""
+    if len(drafts) < 2:
+        return 0, ""
+    prompt = FUNNIEST.format(host=host, guests=f" {' and '.join(guests)}" if guests else "", goal=goal,
+                             recent="\n".join(recent[-6:]) or "(it's just starting)",
+                             drafts="\n".join(f"{i + 1}. {d}" for i, d in enumerate(drafts)))
+    try:
+        res = client.chat(model=FUNNY_MODEL, messages=[{"role": "user", "content": prompt}], max_tokens=60,
+                          temperature=0, response_format={"type": "json_object"}, request_options=NO_RETRY)
+        pick = json.loads(_json_only("".join(c.text for c in res.message.content if c.type == "text")))
+        best = int(pick.get("best")) - 1
+    except Exception as e:
+        log.info("couldn't pick the funniest draft (%s); taking the first", e)
+        return 0, ""
+    if not 0 <= best < len(drafts):
+        return 0, ""
+    return best, str(pick.get("why") or "")[:120]
 
 
 def pick_reactions(client: cohere.ClientV2, speaker: str, line: str, listeners: list[tuple[str, str]],
@@ -1992,7 +2038,7 @@ class Brain:
         else:
             self.history.append({"role": "user", "content": GLANCE_NOTE, "image": image})
 
-    def json_reply(self, note: str, max_tokens: int = 300) -> dict:
+    def json_reply(self, note: str, max_tokens: int = 300, temperature: float | None = None) -> dict:
         """One JSON object from this head's model, in character: its persona and
         the conversation so far, then `note` (which asks for the JSON). Not
         streamed and not remembered; the caller speaks and remembers what to
@@ -2007,8 +2053,9 @@ class Brain:
         messages = [{k: v for k, v in m.items() if k != "image"} for m in self.history]
         self._add_heard(messages, None, note)
         messages = [{"role": "system", "content": self.prompt()}] + messages
+        extra = {} if temperature is None else {"temperature": temperature}
         res = client.chat(model=model, messages=messages, max_tokens=max_tokens,
-                          response_format={"type": "json_object"}, request_options=NO_RETRY)
+                          response_format={"type": "json_object"}, request_options=NO_RETRY, **extra)
         text = _json_only("".join(c.text for c in res.message.content if c.type == "text"))
         reply = json.loads(text)
         if not isinstance(reply, dict):

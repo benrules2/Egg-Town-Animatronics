@@ -97,7 +97,9 @@ DEMO_RUNDOWN = [
 ]
 
 DEFAULTS = {
-    "host": {"character": "", "name": "", "voice": "", "max_sentences": 3, "max_words": 35},
+    # drafts: how many lines the host writes for each turn, for the funniest
+    # to be picked (pipeline.pick_funniest); 1 turns that off.
+    "host": {"character": "", "name": "", "voice": "", "max_sentences": 3, "max_words": 35, "drafts": 3},
     "guests": [],
     "guest_max_sentences": 2,
     "guest_max_words": 25,
@@ -381,6 +383,24 @@ class Interview:
             self.beat_index += 1
             self.used = 0
         return {"move": move, "next": nxt, "line": line, "crosstalk": self.crosstalk, "reaction": reaction}
+
+    def judge_goal(self) -> str:
+        """What the host's line has to do now, for the judge of its drafts."""
+        if self.last_beat():
+            return "sign off the show."
+        if self.call_next:
+            return f"turn to {self.call_next['name']}."
+        return self._fill(self.beat["goal"])
+
+    def drafts(self) -> int:
+        try:
+            return max(1, min(5, int(self.config["host"].get("drafts", 3))))
+        except (TypeError, ValueError):
+            return 1
+
+    def log_drafts(self, lines: list[str], picked: int, why: str):
+        """The drafts for the host's next line and the one picked (before it's said)."""
+        self._log({"who": "drafts", "beat": self.beat["beat"], "lines": lines, "picked": picked, "why": why})
 
     def _quietest(self) -> dict | None:
         """The guest who spoke least recently (or not yet)."""
