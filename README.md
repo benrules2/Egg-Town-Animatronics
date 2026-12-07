@@ -4,6 +4,11 @@ Talking animatronic heads. Each head is an ESP32 with a mic, a speaker and a
 couple of servos (a jaw that flaps, eyes that blink). It streams what it hears
 over WiFi to a server, and plays back what the server says.
 
+<a href="https://youtu.be/KDMqT96bWl0"><img src="docs/media/egg-town-demo-poster.jpg" width="640" alt="Egg Town Animatronics demo: three heads, a laptop head and a Billy Bass (click to watch on YouTube)"></a>
+
+[▶ Watch the 45-second demo on YouTube](https://youtu.be/KDMqT96bWl0): a robot me explains the project, the heads
+riff with each other, a laptop head joins, and Billy Bass eventually wakes up.
+
 ```
 head mic --WiFi--> server: when did they stop talking? -> speech-to-text -> brain -> voice
 head speaker <---- reply audio, with the jaw moving in time
