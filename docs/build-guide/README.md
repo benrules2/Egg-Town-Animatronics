@@ -1,4 +1,4 @@
-<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:f823cb6aef691916 -->
+<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:82492b8500a977fd -->
 # An Animatronic Hello World
 
 > This guide is also a post on [Cyber Omelette](https://cyber-omelette.com/posts/an-animatronic-hello-world.html),
@@ -376,6 +376,6 @@ I'm a huge Comedy Bang Bang fan, so when thinking about who the best people to c
 
 ### Closing Statements
 
-Wow, what a big and long project this has been! And at the same time, its completely pointless, and not especially challenging at any single stage. If anything, I think of this as a testament to not giving up on a project, even when you
+Wow, what a big and long project this has been! At the same time, it's completely pointless, and not especially challenging at any single stage. If anything, I think of it as a testament to not giving up on a project, even when you probably should have. It is unabashedly for its own sake.
 
-I hope you enjoyed this project, learned something, and got a few ideas of your own! It was a lot of fun to make, and I won't be stopping anytime soon. Please share any extension ideas, or requests for the Robot Troupe to act out.
+As always, I hope you enjoyed this project, learned something, and got a few ideas of your own! If you do build something, I'd love to see it. Share it on the [Egg Town Animatronics GitHub](https://github.com/benrules2/Egg-Town-Animatronics) as a fork, an issue or a pull request.
