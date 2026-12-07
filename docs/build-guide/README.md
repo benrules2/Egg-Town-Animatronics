@@ -224,6 +224,12 @@ Each servo header has three pins, marked on the board: **G** (ground, brown wire
 
 <a href="custom-board-wired-in-head.jpg"><img src="custom-board-wired-in-head.jpg" width="400" alt="custom board wired in head"></a>
 
+### Getting a Board
+
+If you want one of your own, the [Gerber files](../../hardware/echo-s3/echo-s3_gerbers.zip) are in the repo, along with the parts list and placement files for JLCPCB assembly. The [echo-s3 folder](../../hardware/echo-s3/) has the ordering steps and the full pin map. My last run from PCBWay was $35.83 CAD for 5 boards, shipping included. (The board files are CC BY-NC-SA 4.0, so build and remix away, just not for sale.)
+
+If you'd rather not order a batch yourself, I'm thinking about doing a small run. Fill out the [interest form](https://docs.google.com/forms/d/e/1FAIpQLSf1oQISc4A6ok8PYgnak2ydWfCsZbL1rQXrDIhA1WcpGZMKwQ/viewform) and I'll be in touch if it goes ahead.
+
 ### Custom Board Firmware
 
 Similar to the M5Stack Atom, for the custom board I recommend VSCode with the PlatformIO extension. To flash it, connect install [PlatformIO](https://platformio.org/install) (the VS Code extension is easiest), then run the following command (note the `/s3` directory) while connected to the board's usb port:
