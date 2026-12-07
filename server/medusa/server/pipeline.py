@@ -585,6 +585,21 @@ def is_stop_command(text: str) -> bool:
     return False
 
 
+# Another voice assistant in the room (Settings "yield_to", e.g. "Alexa, Echo"):
+# a sentence that starts with its wake word is for it, not the heads, whatever
+# else it says ("Alexa, tell me a story" isn't a story call for them).
+WAKE_LEAD = r"(?:^|[.!?]\s+)[\W_]*(?:(?:hey|ok|okay|oh|so|and|um|uh|now)[,\s]+)?"
+
+
+def wake_word(text: str, words: str) -> str | None:
+    """The wake word in `words` (comma-separated) that starts a sentence of
+    `text`, or None."""
+    for word in (w.strip() for w in words.split(",")):
+        if word and re.search(WAKE_LEAD + re.escape(word) + r"\b", text, re.IGNORECASE):
+            return word
+    return None
+
+
 # Voice commands for the heads' volume: "louder", "quieter", "turn it down",
 # "volume 7" (1-10). Only in a short line, or one naming the heads, so "Sam,
 # speak up" to a child doesn't count; room.Room.set_volume does the rest.

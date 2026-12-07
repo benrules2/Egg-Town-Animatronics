@@ -463,6 +463,10 @@
     <label class="switch"><input type="checkbox" id="conversation"> Heads talk to each other</label>
     <label class="switch" style="margin-top:8px"><input type="checkbox" id="reactions">
       Listeners react while a head talks (a laugh, "mm", "yeah", "okay", "oh")</label>
+    <label style="display:block;margin-top:12px">Another assistant in the room (its wake words, comma-separated)
+      <input type="text" id="yieldTo" placeholder="Alexa, Echo" style="width:100%"></label>
+    <p class="hint">When a sentence starts with one of these, the heads stay quiet and let it answer.
+      Name a head to cut back in. Leave it empty if there's no other assistant.</p>
     <label class="slider" style="margin-top:12px"><span>Lines before they wait for a person
       <b id="maxLinesVal"></b></span>
       <input type="range" id="maxLines" min="1" max="12" step="1"></label>
@@ -910,6 +914,7 @@ function render(s) {
   renderPaused(s.paused);
   $("conversation").checked = s.conversation;
   $("reactions").checked = s.reactions !== false;
+  if (document.activeElement !== $("yieldTo")) $("yieldTo").value = s.yield_to || "";
   $("webSearch").checked = s.web_search;
   $("webSearch").disabled = !s.search_key;
   if (!s.search_key) $("webSearchHint").textContent = "Needs TAVILY_API_KEY in server/.env.";
@@ -1193,6 +1198,7 @@ async function updateHead(id, changes) {
 
 $("conversation").onchange = (e) => update({ conversation: e.target.checked });
 $("reactions").onchange = (e) => update({ reactions: e.target.checked });
+$("yieldTo").onchange = (e) => update({ yield_to: e.target.value });
 $("webSearch").onchange = (e) => update({ web_search: e.target.checked });
 $("maxLines").oninput = (e) => ($("maxLinesVal").textContent = e.target.value);
 $("maxLines").onchange = (e) => update({ max_lines: +e.target.value });

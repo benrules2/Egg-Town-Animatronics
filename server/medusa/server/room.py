@@ -53,6 +53,12 @@ ROOM_LISTEN_S = 5.0
 # Another mic takes the person when it hears them this much more clearly.
 BETTER_MIC = 1.3
 SAME_SPEECH_S = 1.5
+# Another assistant in the room (Settings "yield_to"): after its wake word,
+# whatever's heard within ASSISTANT_REPLY_S is taken for its answer, and each
+# piece of the answer keeps the heads quiet ASSISTANT_GAP_S longer. Naming a
+# head cuts through.
+ASSISTANT_REPLY_S = 6.0
+ASSISTANT_GAP_S = 4.0
 ROOM_MARGIN = 1.4
 ROOM_MAX_LEVEL = 1200
 # Pause between heads' lines; a person who starts talking here takes over.
@@ -532,6 +538,8 @@ class Turn:
                     self.heard = ""
                 self.transcribed.set()
                 if not self.heard or self.cancelled.is_set():
+                    return
+                if self.room.yielding(self.heard):
                     return
                 if ai.is_stop_command(self.heard):
                     log.info("heard %r: stopping", self.heard)
@@ -1269,6 +1277,7 @@ class Room:
         self.nudge_task = asyncio.ensure_future(self._nudge_loop())
         self.deaf_until = 0.0
         self.rate_limited_until = 0.0
+        self.assistant_until = 0.0  # another assistant is answering until then (yielding)
         self.measuring = False              # Calibrate room: mics measure, nobody's heard
         # Servos the server moves are noisy: until then, sounds can't start speech.
         self.motors_until = 0.0
@@ -1328,6 +1337,24 @@ class Room:
         if source in heads:
             return source
         return min(heads, key=lambda h: (h.last_spoke, random.random()))
+
+    def yielding(self, text: str) -> bool:
+        """Whether `text` is for another assistant in the room (it starts with
+        its wake word) or is that assistant answering; the heads keep out of it."""
+        words = self.ai.settings.values.get("yield_to", "")
+        wake_word = getattr(self.ai, "wake_word", None)
+        now = time.monotonic()
+        if not words or not wake_word:
+            return False
+        if word := wake_word(text, words):
+            log.info("heard %r: that's for %s; the heads keep quiet", text, word)
+            self.assistant_until = now + ASSISTANT_REPLY_S
+            return True
+        if now < self.assistant_until and not self.named(text):
+            log.info("heard %r: taken for the assistant's answer; the heads keep quiet", text)
+            self.assistant_until = now + ASSISTANT_GAP_S
+            return True
+        return False
 
     def named(self, text: str) -> list[Head]:
         """The heads `text` names (see pick_responder), in the order named."""

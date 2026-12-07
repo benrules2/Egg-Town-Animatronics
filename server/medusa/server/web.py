@@ -91,6 +91,10 @@ class Settings:
                        # The Home page's instructions for every head, in each
                        # prompt; nudged to follow them after this long quiet (0: never).
                        "instructions": "", "nudge_quiet_s": 0,
+                       # Another voice assistant in the room: its wake words,
+                       # comma-separated. The heads keep quiet when one starts a
+                       # sentence, and while it answers (Room.yielding). "": none.
+                       "yield_to": "Alexa",
                        # device ID -> {"character", "calibration", "volume"}; no character
                        # means the default one.
                        "heads": {}}
@@ -172,6 +176,7 @@ class Settings:
             values["web_search"] = bool(values["web_search"])
             values["instructions"] = str(values["instructions"]).strip()[:1000]
             values["nudge_quiet_s"] = int(values["nudge_quiet_s"] or 0)
+            values["yield_to"] = str(values["yield_to"]).strip()[:100]
             self._check(values)
             self.values = values
             self._save()

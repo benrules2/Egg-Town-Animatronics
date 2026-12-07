@@ -601,6 +601,7 @@ def load_ai(args):
         is_scene_request=pipeline.is_scene_request,
         is_scene_stop=pipeline.is_scene_stop,
         is_stop_command=pipeline.is_stop_command,
+        wake_word=pipeline.wake_word,
         volume_command=pipeline.volume_command,
         is_unison_call=pipeline.is_unison_call,
         is_sing_call=pipeline.is_sing_call,
