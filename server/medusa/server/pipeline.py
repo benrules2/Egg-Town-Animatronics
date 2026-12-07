@@ -576,6 +576,21 @@ def is_stop_command(text: str) -> bool:
     return False
 
 
+# Another voice assistant in the room (Settings "yield_to", e.g. "Alexa, Echo"):
+# a sentence that starts with its wake word is for it, not the heads, whatever
+# else it says ("Alexa, tell me a story" isn't a story call for them).
+WAKE_LEAD = r"(?:^|[.!?]\s+)[\W_]*(?:(?:hey|ok|okay|oh|so|and|um|uh|now)[,\s]+)?"
+
+
+def wake_word(text: str, words: str) -> str | None:
+    """The wake word in `words` (comma-separated) that starts a sentence of
+    `text`, or None."""
+    for word in (w.strip() for w in words.split(",")):
+        if word and re.search(WAKE_LEAD + re.escape(word) + r"\b", text, re.IGNORECASE):
+            return word
+    return None
+
+
 # Voice commands for the heads' volume: "louder", "quieter", "turn it down",
 # "volume 7" (1-10). Only in a short line, or one naming the heads, so "Sam,
 # speak up" to a child doesn't count; room.Room.set_volume does the rest.
@@ -786,6 +801,37 @@ Theo: "Sounds like a busy table." / Heard: "Are you coloring? Good job, sweetie.
 Answer only HEADS or PEOPLE."""
 
 
+LISTENERS = """Talking robot heads are in a conversation{show}. Recently:
+{recent}
+{speaker} is saying this out loud right now: "{line}"
+
+The others are listening: {listeners}.
+For each listener, the small sound they make while listening, if any: "laugh" (only if it's actually funny \
+to them), "mm", "yeah", "ok", "oh" (surprised), or "none". Most lines get no reaction from most listeners: \
+"none" is the usual answer, and at most one or two react. Fit each one's character.
+
+Reply with JSON only, every listener's name as a key: {example}"""
+
+
+def pick_reactions(client: cohere.ClientV2, speaker: str, line: str, listeners: list[tuple[str, str]],
+                   recent: list[str] = (), show: str = "") -> dict[str, str]:
+    """How each listener (name, bio) reacts to `line` as `speaker` says it
+    (Room._listener_reactions): {name: "laugh"|"mm"|"yeah"|"ok"|"oh"|"none"}.
+    The small model, asked while the line plays; {} if it can't be asked."""
+    who = "; ".join(f"{n} ({bio})" if bio else n for n, bio in listeners)
+    prompt = LISTENERS.format(show=f" ({show})" if show else "", recent="\n".join(recent[-4:]) or "(nothing yet)",
+                              speaker=speaker, line=line, listeners=who,
+                              example=json.dumps({n: "none" for n, _ in listeners}))
+    try:
+        res = client.chat(model=JUDGE_MODEL, messages=[{"role": "user", "content": prompt}], max_tokens=80,
+                          response_format={"type": "json_object"}, request_options=NO_RETRY)
+        picks = json.loads(_json_only("".join(c.text for c in res.message.content if c.type == "text")))
+    except Exception as e:
+        log.info("couldn't pick listening reactions (%s)", e)
+        return {}
+    return {str(k): str(v) for k, v in picks.items()} if isinstance(picks, dict) else {}
+
+
 def addressed(client: cohere.ClientV2, text: str, names: list[str], recent: list[str] = ()) -> bool:
     """Could `text` be said to the heads (room.Room asks whenever no head was
     named)? Calling them is caught by a pattern; the rest goes to a model.
@@ -908,6 +954,36 @@ Reply with JSON only:
         raise ValueError("the scene plan had no beats")
     return {"title": plan.get("title") or "A scene", "setting": plan.get("setting") or "",
             "roles": roles, "beats": beats[:8]}
+
+
+def cast_script(client: cohere.ClientV2, roles: list[tuple[str, list[str]]],
+                heads: list[tuple[str, str]]) -> dict[str, str]:
+    """Script mode's casting (script.auto_cast): which head suits each role,
+    from the role's first lines and each head's bio, as {role: head}. A head
+    may take more than one role when there are more roles than heads. {} if it
+    can't be asked."""
+    parts = "\n".join(f"- {name}: " + " / ".join(f'"{s}"' for s in sample) for name, sample in roles)
+    performers = "\n".join(f"- {n}: {bio}" if bio else f"- {n}" for n, bio in heads)
+    prompt = f"""Cast a script for robot heads to read out loud. Give each role to the performer whose personality \
+and voice fits it best. Use every performer if there are enough roles; when there are more roles than performers, \
+some play two, but avoid giving one performer two roles that talk to each other.
+
+Roles (with their first lines):
+{parts}
+
+Performers:
+{performers}
+
+Reply with JSON only, every role as a key and a performer's exact name as its value: \
+{json.dumps({name: "<performer>" for name, _ in roles})}"""
+    try:
+        res = client.chat(model=CHAT_MODEL, messages=[{"role": "user", "content": prompt}], max_tokens=400,
+                          response_format={"type": "json_object"}, request_options=NO_RETRY)
+        picks = json.loads(_json_only("".join(c.text for c in res.message.content if c.type == "text")))
+    except Exception as e:
+        log.info("couldn't ask who should play what (%s); sharing the roles out", e)
+        return {}
+    return {str(k): str(v) for k, v in picks.items()} if isinstance(picks, dict) else {}
 
 
 HIVE_PROMPT = """Robot heads named {names} are in a room with people. They are about to speak as one creepy \
@@ -1927,6 +2003,29 @@ class Brain:
             self.history[-1] = {**last, "content": last["content"] + "\n" + GLANCE_NOTE, "image": image}
         else:
             self.history.append({"role": "user", "content": GLANCE_NOTE, "image": image})
+
+    def json_reply(self, note: str, max_tokens: int = 300) -> dict:
+        """One JSON object from this head's model, in character: its persona and
+        the conversation so far, then `note` (which asks for the JSON). Not
+        streamed and not remembered; the caller speaks and remembers what to
+        (interview mode's host: {"move", "next_speaker", "line"})."""
+        model = self.model() or CHAT_MODEL
+        client = self.client
+        if "/" in model and has_cohere(client):
+            key = os.getenv("OPENROUTER_API_KEY")
+            if not key:
+                raise ValueError(f"{model} needs OPENROUTER_API_KEY set on the server")
+            client = OpenRouterClient(key)
+        messages = [{k: v for k, v in m.items() if k != "image"} for m in self.history]
+        self._add_heard(messages, None, note)
+        messages = [{"role": "system", "content": self.prompt()}] + messages
+        res = client.chat(model=model, messages=messages, max_tokens=max_tokens,
+                          response_format={"type": "json_object"}, request_options=NO_RETRY)
+        text = _json_only("".join(c.text for c in res.message.content if c.type == "text"))
+        reply = json.loads(text)
+        if not isinstance(reply, dict):
+            raise ValueError(f"wanted a JSON object, got {text[:100]!r}")
+        return reply
 
     def stream(self, pending: list[tuple[str | None, str]], model: str | None = None,
                budget: int = THINKING_BUDGET, max_tokens: int = 400,

@@ -1,0 +1,101 @@
+{
+  "_help": "Copy to interview.json. host.character is the hosting character's name (as in characters/); each guest card may name its character too, or else cards go to the other heads in order. Leave host.voice empty for the host character's own voice. Leave rundown out for the built-in one. {guest1}/{guest2} in a goal become the guests' names.",
+  "host": {
+    "character": "robot",
+    "name": "",
+    "voice": "",
+    "max_sentences": 3,
+    "max_words": 35
+  },
+  "guests": [
+    {
+      "character": "",
+      "name": "Count Dracula",
+      "premise": "A centuries-old vampire who insists he's just a very pale night-shift worker.",
+      "promoting": "his new line of garlic-free cooking sauces",
+      "hidden_reveal": "He has never actually bitten anyone: he faints at the sight of blood."
+    },
+    {
+      "character": "",
+      "name": "Mr Pumpkin",
+      "premise": "A pumpkin running for mayor of the patch.",
+      "promoting": "his campaign slogan, 'A Gourd for Every Pot'",
+      "hidden_reveal": "He's terrified of Halloween because of what happens to pumpkins."
+    }
+  ],
+  "guest_max_sentences": 2,
+  "guest_max_words": 25,
+  "visitor_wait_s": 20,
+  "reactions": true,
+  "demo": false,
+  "rundown": [
+    {
+      "beat": "intro",
+      "turns": 1,
+      "goal": "Open the show and introduce {guest1}."
+    },
+    {
+      "beat": "guest1_promo",
+      "turns": 2,
+      "guest": 1,
+      "goal": "Get {guest1} talking about what they're promoting."
+    },
+    {
+      "beat": "guest1_dig",
+      "turns": 4,
+      "guest": 1,
+      "goal": "Dig into {guest1}'s weirdest detail. Don't let it go: they're hiding something."
+    },
+    {
+      "beat": "guest2_intro",
+      "turns": 1,
+      "guest": 2,
+      "goal": "Bring in {guest2}."
+    },
+    {
+      "beat": "guest2_premise",
+      "turns": 3,
+      "guest": 2,
+      "goal": "Get {guest2}'s premise out of them, and press on the strangest part."
+    },
+    {
+      "beat": "bit",
+      "turns": 3,
+      "goal": "Run a quick bit or game with both guests."
+    },
+    {
+      "beat": "plugs",
+      "turns": 2,
+      "goal": "Let each guest plug what they're promoting, once."
+    },
+    {
+      "beat": "sign_off",
+      "turns": 1,
+      "goal": "Thank the guests and sign off the show."
+    }
+  ],
+  "demo_rundown": [
+    {
+      "beat": "intro",
+      "turns": 1,
+      "goal": "Open the show in one breath."
+    },
+    {
+      "beat": "visitor",
+      "turns": 1,
+      "visitor": true,
+      "goal": "Turn to the visitor in front of you and ask their name and what they do for a living."
+    },
+    {
+      "beat": "react",
+      "turns": 1,
+      "guest": 1,
+      "goal": "Pick on one detail of the visitor's answer and turn to {guest1} to react to it."
+    },
+    {
+      "beat": "sign_off",
+      "turns": 1,
+      "goal": "Thank the visitor and sign off."
+    }
+  ]
+}

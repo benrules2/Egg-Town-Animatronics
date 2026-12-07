@@ -82,12 +82,19 @@ class Settings:
                        # seconds between blinks, and surprised eyes on
                        # surprising lines.
                        "blink_min_s": 3.0, "blink_max_s": 8.0, "surprise": True,
+                       # Listening heads laugh, "mm" or "yeah" while another
+                       # talks (Room._listener_reactions).
+                       "reactions": True,
                        # Heads may look things up on the web mid-reply
                        # (announcing it first); needs TAVILY_API_KEY.
                        "web_search": False,
                        # The Home page's instructions for every head, in each
                        # prompt; nudged to follow them after this long quiet (0: never).
                        "instructions": "", "nudge_quiet_s": 0,
+                       # Another voice assistant in the room: its wake words,
+                       # comma-separated. The heads keep quiet when one starts a
+                       # sentence, and while it answers (Room.yielding). "": none.
+                       "yield_to": "Alexa",
                        # device ID -> {"character", "calibration", "volume"}; no character
                        # means the default one.
                        "heads": {}}
@@ -165,9 +172,11 @@ class Settings:
             values["blink_min_s"] = float(values["blink_min_s"])
             values["blink_max_s"] = float(values["blink_max_s"])
             values["surprise"] = bool(values["surprise"])
+            values["reactions"] = bool(values["reactions"])
             values["web_search"] = bool(values["web_search"])
             values["instructions"] = str(values["instructions"]).strip()[:1000]
             values["nudge_quiet_s"] = int(values["nudge_quiet_s"] or 0)
+            values["yield_to"] = str(values["yield_to"]).strip()[:100]
             self._check(values)
             self.values = values
             self._save()
@@ -396,7 +405,8 @@ class WebApp:
         return {**{k: self.settings.values[k] for k in keep}, "role": "guest", "me": email,
                 "heads": [], "characters": self.characters.for_guest(email),
                 "voices": [v for v in self.settings.voices() if v["name"] in mine],
-                "knowledge": "", "search_key": False, "https_url": "", "scene": None, "paused": False,
+                "knowledge": "", "search_key": False, "https_url": "", "scene": None, "interview": None, "script": None,
+                "paused": False,
                 "guest_limit": people.GUEST_CHARACTERS}
 
     def guest_voices(self, email: str) -> set[str]:
@@ -422,6 +432,7 @@ class WebApp:
                 "heads": heads, "characters": self.characters.all(), "voices": self.settings.voices(),
                 "knowledge": self.settings.knowledge(), "search_key": bool(os.getenv("TAVILY_API_KEY")),
                 "https_url": self.https_url, "scene": self.room.scene_status(),
+                "interview": self.room.interview_status(), "script": self.room.script_status(),
                 "paused": self.room.paused(), "nudges": self.room.nudges(), "health": self.health(),
                 "models": pipeline.model_choices(), "board": room.BOARD_LINES,
                 "scenarios": self.settings.scenarios.listing()}
@@ -547,6 +558,40 @@ class WebApp:
         if not request:
             raise ValueError("say what they should act out")
         if why := self.room.start_scene(request):
+            raise ValueError(why)
+        return {"ok": True}
+
+    def interview(self, action: str, body: dict) -> dict:
+        """Interview mode (interview.py): start the show (demo: one exchange
+        with the visitor by mic), or have the host sign off."""
+        if action == "end":
+            if not self.room.end_interview():
+                raise ValueError("no interview is on")
+            return {"ok": True}
+        demo = body.get("demo")
+        if why := self.room.start_interview(None if demo is None else bool(demo)):
+            raise ValueError(why)
+        return {"ok": True}
+
+    def script(self, action: str, body: dict) -> dict:
+        """Script mode (script.py): "cast" a script (who'd play each role),
+        "start" acting it out ({"text", "cast": {role: head or "human"}, "title"}),
+        "cue" (the human's line is said, or skip it) or "end"."""
+        if action == "end":
+            if not self.room.end_script():
+                raise ValueError("no script is on")
+            return {"ok": True}
+        if action == "cue":
+            if not self.room.script_cue():
+                raise ValueError("no script is waiting on a line")
+            return {"ok": True}
+        text = str(body.get("text") or "")[:60000]
+        if not text.strip():
+            raise ValueError("paste a script first")
+        if action == "cast":
+            return self.room.cast_script(text)
+        cast = body.get("cast") if isinstance(body.get("cast"), dict) else None
+        if why := self.room.start_script(text, cast, str(body.get("title") or "")):
             raise ValueError(why)
         return {"ok": True}
 
@@ -845,6 +890,13 @@ def make_handler(app: WebApp):
                     return self._json({"ok": True, "wrapping": app.room.wrap_up()})
                 if method == "POST" and url.path in ("/api/scene", "/api/scene/end"):
                     return self._json(app.scene("end" if url.path.endswith("/end") else "start", self._body()))
+                if method == "POST" and url.path in ("/api/interview", "/api/interview/end"):
+                    return self._json(app.interview("end" if url.path.endswith("/end") else "start", self._body()))
+                if method == "POST" and url.path.startswith("/api/script"):
+                    action = url.path.removeprefix("/api/script").strip("/") or "start"
+                    if action not in ("start", "cast", "cue", "end"):
+                        return self._json({"error": "not found"}, 404)
+                    return self._json(app.script(action, self._body()))
                 if method == "POST" and url.path == "/api/listen-room":
                     return self._json(app.listen_room(self._body()))
                 if method == "POST" and url.path == "/api/meet":

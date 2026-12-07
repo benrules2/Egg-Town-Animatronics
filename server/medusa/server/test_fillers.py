@@ -145,7 +145,7 @@ class QuickFirstWordsTests(unittest.TestCase):
             voice=SimpleNamespace(speak=lambda text, **kw: steps.append((text, kw["steps"])) or b"pcm"),
             web_search_tool=lambda: {}, python_tool=lambda: {}, log_tool=lambda: {})
         turn = Turn.__new__(Turn)
-        turn.room = SimpleNamespace(ai=ai, heads={1: head}, name=lambda h: "Max", scene=None,
+        turn.room = SimpleNamespace(ai=ai, heads={1: head}, name=lambda h: "Max", scene=None, interview=None,
                                     ready_line=lambda v, p: None)
         turn.responder, turn.source, turn.judge = head, None, None
         turn.pending, turn.answer, turn.times, turn.t0 = [], [], {}, time.monotonic()

@@ -106,7 +106,7 @@ Don't also start `./run.sh` by hand while pm2 runs it: the ports are taken.
 
 - `/` is the config page:
   - **Home**: what's running, quick ways to start something, and a setup checklist.
-  - **Show**: the scenario (a saved setup per demo), who's on, scenes, conversation settings, Google Meet,
+  - **Show**: the scenario (a saved setup per demo), who's on, scenes, scripts, conversation settings, Google Meet,
     and showing them a photo or link.
   - **Characters**: names, personalities, voices and faces; print a face for a physical head.
   - **Voices**: clone a voice, the default voice and its quality, and try a line.
@@ -117,6 +117,63 @@ Don't also start `./run.sh` by hand while pm2 runs it: the ports are taken.
   through its speakers and (optionally) its mic.
 - `/stage?camera` is the camera extra: no heads, just a phone's rear camera, its latest
   frame (every 15 seconds) shown to every head whose model can see, every ~5 lines.
+
+## Script mode
+
+Paste a script and the heads act it out word for word, each in their own voice.
+
+- **Show → Act out a script**: write each line as `NAME: what they say` (or screenplay
+  style, the name in capitals on a line of its own). A line of its own in (brackets) is a
+  stage direction and is skipped; in a line, "(laughs)" becomes a laugh and other
+  directions are dropped.
+- **Cast it** decides who plays what: a role named for a head or its character goes to it,
+  the chat model gives the rest to whichever head suits them (a head can play two parts
+  when there are more roles than heads, though not two that talk to each other if it can
+  help it). Change any role in its dropdown, including to **Human**.
+- A **Human** role (and any role called "You", "Me" or "Human" to begin with) is a
+  person's: the heads stop at that line, the page shows it as a cue, and once someone has
+  said it into a mic (half its words, or its last few; a long line can come in bits) they
+  carry on. The line after it is made while they say theirs, so the heads come back in
+  quickly. **Next line** skips a cue. Say "cut" or "stop", or press **End script**, to end it.
+- Each line said, and what a person said for theirs, goes to `server/script-log.jsonl`.
+- Try the casting text-only: `python dryrun.py script myscript.txt --heads ivy theo`
+  (`--human You` to give a role to a person).
+
+## Interview mode
+
+A talk show instead of free-running banter: one head hosts and always drives, and the
+others are guests who speak only when the host calls on them. After every guest line it's
+the host's turn again.
+
+- Copy `server/interview.example.json` to `server/interview.json`. Set the host's character
+  (and optionally a different `voice`), and write a card for each guest: `premise`,
+  `promoting`, and a `hidden_reveal` they give up only after the host has pressed them twice
+  (with `skeptical_repeat` or `literal_followup`).
+- The `rundown` is the show's beats in order (intro, guest 1's promo, digging into guest 1,
+  bringing in guest 2, guest 2's premise, a bit, plugs, sign-off), each with a budget of host
+  turns. Each host turn the host's model returns `{"move", "next_speaker", "line"}`, picking
+  one of `skeptical_repeat`, `literal_followup`, `word_correction`, `callback` or `steamroll`
+  (which moves on to the next beat early).
+- Start it from **Show → Interview**. **Demo** (or `"demo": true`) runs the short rundown:
+  the host asks the visitor in front of the heads their name and job, then has a guest
+  react to the answer. Say "cut" to have the host sign off.
+- While a guest talks, the host reacts the way a listener does: a laugh, an "mm", "yeah",
+  "okay" or a surprised "oh", picked with its next move (or none) and said over the guest's
+  line, at a sentence break, or over the punchline for a laugh. The other guests react too
+  (see below). `"reactions": false` turns that off for the show.
+- Each turn's beat, move and reaction go to the log and to `server/interview-log.jsonl`, so you can
+  see which moves land.
+- Try a show text-only, with no heads: `python dryrun.py interview` (`--demo --visitor
+  "I'm Pat, a dentist"`; `--config` to try another file).
+
+### Listening reactions
+
+Outside a show too, heads that aren't talking react to the one that is: a laugh, an "mm",
+"yeah", "okay" or "oh", said over the line (Show → Conversation → "Listeners react").
+The small judge model picks one (or none) for each listener as soon as the line's text is
+ready, while it still plays; background "mm"s are thinned out at random, and at most two
+listeners react to one line. Each line's picks are in the log (`listening to ...`), and
+`python dryrun.py chat "..." --reactions` shows them text-only.
 
 ## Smoke test without AI
 

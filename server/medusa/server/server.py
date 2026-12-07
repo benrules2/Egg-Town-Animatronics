@@ -534,6 +534,7 @@ def load_ai(args):
         is_scene_request=pipeline.is_scene_request,
         is_scene_stop=pipeline.is_scene_stop,
         is_stop_command=pipeline.is_stop_command,
+        wake_word=pipeline.wake_word,
         volume_command=pipeline.volume_command,
         is_unison_call=pipeline.is_unison_call,
         is_sing_call=pipeline.is_sing_call,
@@ -557,6 +558,9 @@ def load_ai(args):
         hands_over=lambda text, names: pipeline.hands_over(client, text, names),
         addressed=lambda text, names, recent: pipeline.addressed(client, text, names, recent),
         should_continue=lambda names, history: pipeline.should_continue(client, names, history),
+        cast_script=lambda roles, heads: pipeline.cast_script(client, roles, heads),
+        pick_reactions=lambda speaker, line, listeners, recent, show="": pipeline.pick_reactions(
+            client, speaker, line, listeners, recent, show),
         find_poem=lambda request: pipeline.find_poem(client, request),
         hive_text=lambda request, names, recent: pipeline.hive_text(
             client, request, names, recent,
@@ -590,6 +594,12 @@ def start_web(args, ai, room, loop: asyncio.AbstractEventLoop):
     async def scene_status():
         return room.scene_status()
 
+    async def interview_status():
+        return room.interview_status()
+
+    async def script_status():
+        return room.script_status()
+
     api = SimpleNamespace(
         status=lambda: on_loop(status()),
         say=lambda text, device_id, voice=None, together=False:
@@ -602,6 +612,14 @@ def start_web(args, ai, room, loop: asyncio.AbstractEventLoop):
         scene_status=lambda: on_loop(scene_status()),
         start_scene=lambda request: on_loop(room.start_scene(request)),
         end_scene=lambda: on_loop(room.end_scene()),
+        interview_status=lambda: on_loop(interview_status()),
+        start_interview=lambda demo=None: on_loop(room.start_interview(demo)),
+        end_interview=lambda: on_loop(room.end_interview()),
+        script_status=lambda: on_loop(script_status()),
+        cast_script=lambda text: on_loop(room.cast_script(text)),
+        start_script=lambda text, cast=None, title="": on_loop(room.start_script(text, cast, title)),
+        end_script=lambda: on_loop(room.end_script()),
+        script_cue=lambda: on_loop(room.script_cue()),
         wrap_up=lambda: on_loop(room.wrap_up()),
         stop=lambda pause=None: on_loop(room.stop(pause)),
         paused=lambda: room.paused,

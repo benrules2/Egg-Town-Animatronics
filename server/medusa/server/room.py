@@ -12,6 +12,7 @@ import array
 import asyncio
 import collections
 import hashlib
+import itertools
 import json
 import logging
 import math
@@ -28,6 +29,8 @@ from websockets.exceptions import ConnectionClosed
 
 import animation
 import characters
+import interview
+import script as scripts
 import relay
 import singing
 import songbook
@@ -50,6 +53,12 @@ ROOM_LISTEN_S = 5.0
 # Another mic takes the person when it hears them this much more clearly.
 BETTER_MIC = 1.3
 SAME_SPEECH_S = 1.5
+# Another assistant in the room (Settings "yield_to"): after its wake word,
+# whatever's heard within ASSISTANT_REPLY_S is taken for its answer, and each
+# piece of the answer keeps the heads quiet ASSISTANT_GAP_S longer. Naming a
+# head cuts through.
+ASSISTANT_REPLY_S = 6.0
+ASSISTANT_GAP_S = 4.0
 ROOM_MARGIN = 1.4
 ROOM_MAX_LEVEL = 1200
 # Pause between heads' lines; a person who starts talking here takes over.
@@ -214,6 +223,22 @@ BANTER_NOTE = ("React to what {last} actually said. Don't just agree: push back 
                "nobody has mentioned. Pick whatever fits the moment.")
 
 
+# Listening reactions (Room._react): a laugh starts this long before the end of
+# the line it's for (its last piece ends in silence); an "mm" this long after a
+# sentence break, if the break is at least REACT_LEAD_S away; after the line, a
+# laugh may still go in the gap before the next line, up to REACT_GAP_S in.
+REACT_END_S = 0.4
+REACT_AFTER_BREAK_S = 0.15
+REACT_LEAD_S = 0.2
+REACT_GAP_S = 0.5
+# At most this many listeners react to one line, this far apart.
+MAX_REACTIONS = 2
+REACT_APART_S = 0.6
+
+# Script mode (script.py): the pause between two heads' lines, mics off (a
+# play's lines follow each other closer than a conversation's).
+SCRIPT_GAP_S = 0.35
+
 # Scenes: lines per beat of the outline before moving on (the beat's lead, then
 # someone answering), and the private notes for the "places" and curtain lines.
 LINES_PER_BEAT = 2
@@ -252,10 +277,9 @@ SHARE_LINES = ["Ooh, let me see.", "Oh, what have we got here?", "Ooh, show me!"
 # The Home page's soundboard: every head says one together (Room.say). Their
 # choruses are made ahead for the heads in the room (prepare_fillers), so a
 # button plays in a moment instead of half a minute.
-BOARD_LINES = ["Happy Halloween!", "Trick or treat!", "Ooooh… watch out behind you!", "Boo!",
-               "Welcome… if you dare.", "Mwa ha ha ha ha!", "What a great costume!", "Take one… we're watching you.",
-               "Beware… beware…", "Don't forget to say thank you!", "Have a spooky night!", "See you next Halloween…",
-               "Will we get a trick, or will we get a treat??", "Ring the doorbell, if you dare!"]
+# Empty for now: one-off lines go in the box under it. (The Halloween set,
+# "Trick or treat!" and the rest, came out on 2026-12-06.)
+BOARD_LINES: list[str] = []
 SHARE_FAILED = "Hmm. I can't make that out. Try showing us again?"
 SHARE_NOTE = ("[Private note: you go first. Say what you honestly think of it, in character: specific, "
               "opinionated, funny if it fits. A sentence or two, then ask {other} what they make of it.]")
@@ -325,6 +349,24 @@ def scene_note(scene: dict | None, me: str, beat: str) -> str:
             f"reacting to this moment; let the other characters speak for themselves.]")
 
 
+def reaction_time(kind: str, durations: list[float], now: float) -> tuple[float | None, float]:
+    """When, in seconds into a line made of pieces `durations` long, a
+    listener's `kind` of reaction should start, given it's `now` seconds in:
+    a laugh or an "oh" just after the last words (each piece ends in a little
+    silence), an "mm" at the first sentence break still to come, else near the
+    end. None if it's too late for it. Returns (when, now)."""
+    ends = list(itertools.accumulate(durations))
+    total = ends[-1] if ends else 0.0
+    if kind in interview.REACT_AT_END:
+        at = total - REACT_END_S
+    else:
+        breaks = [e for e in ends[:-1] if now + REACT_LEAD_S < e < total - 1.0]
+        at = breaks[0] + REACT_AFTER_BREAK_S if breaks else total - REACT_END_S - 0.3
+    at = max(at, now + 0.1)
+    late = total + REACT_GAP_S if kind in interview.REACT_AT_END else total - 0.3
+    return (at if at <= late else None), now
+
+
 class Head:
     """One connected device."""
 
@@ -381,10 +423,26 @@ class Turn:
     queued as it's made but nothing is sent until play(), so a turn started
     early (on a pause, or while another head is still talking) can be dropped."""
 
+    # Interview mode's (see __init__); here too for a Turn made without it.
+    compose = None
+    interview_next = None
+    voice_name = ""
+    sentences = 0
+    durations: list[float] | None = None  # each piece's length (s), as made
+    started_at = 0.0                      # when it began playing (monotonic)
+    reacts: list[float] | None = None     # when listeners' reactions to it start (s into it)
+    # Script mode's (Room._script_turn): the script's line this says, and of
+    # which show; for a person's turn, the human line it may be (script_heard).
+    scripted = False
+    script_show = None
+    script_index: int | None = None
+    script_for: int | None = None
+
     def __init__(self, room: "Room", *, utterance: bytes = b"", source: Head | None = None,
                  responder: Head | None = None, pending: list[tuple[str | None, str]] | None = None,
                  script: str = "", unison: bool = False,
-                 judge: tuple[list[str], float, float] | None = None):
+                 judge: tuple[list[str], float, float] | None = None,
+                 compose=None, voice_name: str = "", sentences: int = 0):
         self.room = room
         self.source = source
         self.responder = responder
@@ -396,6 +454,15 @@ class Turn:
         self.transcribed = threading.Event()  # set once `heard` is known
         self.stop_scene = False  # the person said "cut" during a scene
         self.script = script     # a fixed line to say instead of generating one
+        # Interview mode's host: compose(turn), on the worker, makes the line
+        # (and picks who's next, as turn.interview_next); it's said as a script.
+        self.compose = compose
+        self.interview_next = None
+        self.voice_name = voice_name  # a voice to use instead of the head's own
+        self.sentences = sentences    # the most sentences this line may run to (0: the usual)
+        # For a listener's reaction (Room._react): where the sentence breaks fall.
+        self.durations = []
+        self.reacts = []
         self.unison = unison     # every head says this line together
         self.relay = False       # story time: the heads take turns mid-sentence (implies unison)
         self.recital: list[str] = []  # a poem's real lines, if asked to recite one
@@ -445,11 +512,15 @@ class Turn:
                 self.heard = ai.transcribe(utterance, self.source.mic_rate)
                 self._mark("heard")
                 names = [self.room.name(h) for h in list(self.room.heads.values())]
-                if self.heard and ai.is_filler(self.heard, names):
+                show = self.room.script_show
+                cue = bool(show) and show.is_human(show.current())  # "Yes." may be a human's whole line
+                if self.heard and not cue and ai.is_filler(self.heard, names):
                     log.info("ignoring %r (just filler)", self.heard)
                     self.heard = ""
                 self.transcribed.set()
                 if not self.heard or self.cancelled.is_set():
+                    return
+                if self.room.yielding(self.heard):
                     return
                 if ai.is_stop_command(self.heard):
                     log.info("heard %r: stopping", self.heard)
@@ -463,7 +534,14 @@ class Turn:
                     self.loop.call_soon_threadsafe(
                         lambda: asyncio.ensure_future(self.room.set_volume(volume, named)))
                     return
-                if self.room.scene and ai.is_scene_stop(self.heard):
+                if self.room.script_show:
+                    # Acting out a script: nobody answers; it may be a human's line.
+                    self.room.script_heard(self, ai.is_scene_stop(self.heard))
+                    return
+                if self.room.interview:
+                    # During a show the host answers whoever speaks ("cut": sign off).
+                    self.room.interview_heard(self, ai.is_scene_stop(self.heard))
+                elif self.room.scene and ai.is_scene_stop(self.heard):
                     log.info("heard %r: ending the scene", self.heard)
                     self.stop_scene = True
                     return
@@ -474,7 +552,9 @@ class Turn:
                                                      args=(names, self.room.conversation()),
                                                      daemon=True, name="addressed")
                     self.checking.start()
-                if not self.room.scene and ai.is_deep_call(self.heard) and len(self.room.heads) > 1:
+                if self.compose:
+                    pass  # the interview's host answers (above)
+                elif not self.room.scene and ai.is_deep_call(self.heard) and len(self.room.heads) > 1:
                     if not self._said_to_us():
                         return
                     log.info("heard %r: deep thinking", self.heard)
@@ -533,7 +613,7 @@ class Turn:
                 # So a "Mercutio:" label gets stripped too.
                 names += [r["character"] for r in self.room.scene["roles"].values()]
                 own.append(self.room.scene["roles"].get(self.room.name(head), {}).get("character", ""))
-            voice = ai.settings.voice_kwargs(ai.settings.head(head.device_id)["voice"])
+            voice = ai.settings.voice_kwargs(self.voice_name or ai.settings.head(head.device_id)["voice"])
             filler = None
             if self.deep:
                 self._think_deep(head, names, own, voice)
@@ -550,6 +630,11 @@ class Turn:
                     self.loop.call_soon_threadsafe(self.audio.put_nowait, (pcm, text))
                     self.pending.append((None, f'[Private note: you\'ve already started your reply with "{text}" '
                                                f"Carry on from there, without repeating it.]"))
+            if self.compose:
+                # The host's JSON (Room._compose_host), while any filler plays.
+                self.script = self.compose(self) or ""
+                if not self.script or self.cancelled.is_set():
+                    return
             if self.ack:
                 self._acknowledge(head, voice)
             # Asked to recite a poem: its real text (pipeline.find_poem), looked
@@ -586,7 +671,8 @@ class Turn:
             if self.relay:
                 self._tell_story(names)
                 return
-            tools = {} if self.script or self.room.scene or self.unison or self.recital else self._lookup_tools(head, voice)
+            tools = ({} if self.script or self.room.scene or self.room.interview or self.unison or self.recital
+                     else self._lookup_tools(head, voice))
             if self.song:
                 sheet = self.sheet or {}
                 pieces = list(self.recital)
@@ -602,9 +688,12 @@ class Turn:
                 # Asked to write a program: run one, don't describe it.
                 if self.heard and "run_python" in tools and ai.is_code_request(self.heard):
                     self.pending.append((None, CODE_NOTE))
-                pieces = [self.script] if self.script else head.brain.chunks(self.pending, names, own, tools=tools or None)
+                pieces = ((interview.sentences(self.script) if self.compose or self.scripted else [self.script])
+                          if self.script
+                          else head.brain.chunks(self.pending, names, own, tools=tools or None))
             # A line, not a speech (pieces are sentences; the filler counts).
-            limit = (0 if self.script or self.recital or self.room.scene or self.unison else MAX_SENTENCES)
+            limit = self.sentences or (0 if self.script or self.recital or self.room.scene or self.unison
+                                       else MAX_SENTENCES)
             for piece in pieces:
                 if self.cancelled.is_set():
                     return
@@ -632,6 +721,8 @@ class Turn:
                 if not self.cancelled.is_set():
                     if "first audio" not in self.times:
                         self._mark("first audio")
+                    if self.durations is not None and isinstance(pcm, bytes):
+                        self.durations.append(len(pcm) / 2 / ai.tts_rate)
                     self.loop.call_soon_threadsafe(self.audio.put_nowait, (pcm, piece))
         except Exception as e:
             if ai.is_rate_limit(e):
@@ -1009,6 +1100,7 @@ class Turn:
                 for head in self.heads():
                     head.played.clear()
                 await reply.begin()
+                self.started_at = time.monotonic()
                 t = self.times
                 if self.heard:
                     log.info("heard: %r", self.heard)
@@ -1122,6 +1214,17 @@ class Tap:
 
 
 class Room:
+    # Interview mode's state (set per show in start_interview); here too so a
+    # Room made without __init__ (tests) has none on.
+    interview: "interview.Interview | None" = None
+    interview_voice = ""
+    interview_fails = 0
+    reactions: dict | None = None  # head -> its listening reaction playing (_react)
+    # Script mode (script.py): the script being acted out, and the line after
+    # a human's, made ahead while they say theirs.
+    script_show: "scripts.Show | None" = None
+    script_ready: Turn | None = None
+
     def __init__(self, ai, args, reply_stream, save_utterance):
         self.ai = ai
         self.args = args
@@ -1138,6 +1241,11 @@ class Room:
         self.scene: dict | None = None      # the scene being acted out (see pipeline.plan_scene)
         self.planning: asyncio.Task | None = None  # a scene plan on its way
         self.scene_ending = False           # someone said "cut": curtain next
+        # Interview mode (interview.py): the show on, if any; the host's voice
+        # override; host turns that came out empty in a row.
+        self.interview: interview.Interview | None = None
+        self.interview_voice = ""
+        self.interview_fails = 0
         self.wrapping = False               # wrap up: the line playing is the last
         self.talking: asyncio.Task | None = None
         self.speaking = False               # a head is talking right now: mics off
@@ -1159,6 +1267,7 @@ class Room:
         self.nudge_task = asyncio.ensure_future(self._nudge_loop())
         self.deaf_until = 0.0
         self.rate_limited_until = 0.0
+        self.assistant_until = 0.0  # another assistant is answering until then (yielding)
         self.measuring = False              # Calibrate room: mics measure, nobody's heard
         # Servos the server moves are noisy: until then, sounds can't start speech.
         self.motors_until = 0.0
@@ -1185,7 +1294,7 @@ class Room:
 
     def engaged(self) -> bool:
         """A scene's on: anything said is for the heads."""
-        return bool(self.scene or self.planning)
+        return bool(self.scene or self.planning or self.script_show)
 
     def answers_head(self, text: str) -> bool:
         """A short line while the heads are talking (REPLY_WORDS, ENGAGED_S)."""
@@ -1218,6 +1327,24 @@ class Room:
         if source in heads:
             return source
         return min(heads, key=lambda h: (h.last_spoke, random.random()))
+
+    def yielding(self, text: str) -> bool:
+        """Whether `text` is for another assistant in the room (it starts with
+        its wake word) or is that assistant answering; the heads keep out of it."""
+        words = self.ai.settings.values.get("yield_to", "")
+        wake_word = getattr(self.ai, "wake_word", None)
+        now = time.monotonic()
+        if not words or not wake_word:
+            return False
+        if word := wake_word(text, words):
+            log.info("heard %r: that's for %s; the heads keep quiet", text, word)
+            self.assistant_until = now + ASSISTANT_REPLY_S
+            return True
+        if now < self.assistant_until and not self.named(text):
+            log.info("heard %r: taken for the assistant's answer; the heads keep quiet", text)
+            self.assistant_until = now + ASSISTANT_GAP_S
+            return True
+        return False
 
     def named(self, text: str) -> list[Head]:
         """The heads `text` names (see pick_responder), in the order named."""
@@ -1477,6 +1604,12 @@ class Room:
         if self.scene:
             log.info("scene stopped: %r", self.scene["title"])
             self.scene, self.scene_ending = None, False
+        if self.interview:
+            log.info("interview stopped")
+            self.interview = None
+        if self.script_show:
+            log.info("script stopped at line %d", self.script_show.pos + 1)
+            self.script_show = self.script_ready = None
         self.turn = self.person = None
         self.speaking = False
         stopped = 0
@@ -1518,6 +1651,10 @@ class Room:
         what was said. `on_text(said)` is called as soon as the line's text is
         final, usually well before it has finished playing, so the next line can
         be made meanwhile instead of after (which left 3-5s of dead air)."""
+        reacting = (self.reactions or {}).get(turn.responder)
+        if reacting and not reacting.done():
+            # Its "ha!" over the end of the last line goes first.
+            await asyncio.wait({reacting})
         self.speaking = True
         self.current = turn
         playing = asyncio.create_task(turn.play(self.reply_stream))
@@ -1540,6 +1677,7 @@ class Room:
                         h.brain.said(said)
                 else:
                     self._remember(head, said)
+                self._listener_reactions(turn, said)
                 # Anyone it names looks round.
                 for h in self.named(said):
                     if h not in turn.heads():
@@ -1725,8 +1863,12 @@ class Room:
     def _decide_next(self, turn: Turn, said: str, ctx: dict) -> Turn | None:
         """Who speaks after `turn` said `said`, and their line, already being
         made; None to stop and wait for a person."""
+        if self.script_show:
+            return self._script_next(turn, said)
         if self.scene:
             return self._scene_next(turn, said)
+        if self.interview:
+            return self._interview_next(turn, said)
         if not said:
             return None
         if turn.unison or (turn.deep and not turn.hand_over):
@@ -1841,6 +1983,10 @@ class Room:
         """The pause before `upcoming` plays, with mics on. False if a person
         said something real in it (they get answered next, and `upcoming` is
         dropped)."""
+        if self.script_show and upcoming.script_show is self.script_show:
+            # A script's next line: no cutting in (Stop, or saying "stop", still works).
+            await asyncio.sleep(SCRIPT_GAP_S)
+            return True
         self._listen_after()
         await asyncio.sleep(ECHO_TAIL_S + GAP_S)
         if await self._person_spoke():
@@ -1931,9 +2077,445 @@ class Room:
         return {"title": sc["title"], "setting": sc["setting"], "roles": sc["roles"],
                 "beat": min(sc["beat"] + 1, len(sc["beats"])), "beats": len(sc["beats"])}
 
+    # --- Interview mode (interview.py) ---
+
+    async def start_interview(self, demo: bool | None = None) -> str:
+        """From the page: the host opens the show. Whatever the heads are saying
+        is cut off. Returns why it can't start ("" when it has)."""
+        heads = list(self.heads.values())
+        if len(heads) < 2:
+            return "an interview needs two heads in the room at least: a host and a guest"
+        if self.paused:
+            return "the heads are paused"
+        if self.scene or self.planning or self.interview or self.script_show:
+            return "a scene, interview or script is already on: end it first"
+        settings = self.ai.settings
+        try:
+            config = interview.load(settings.base / "interview.json")
+        except (ValueError, OSError) as e:
+            return str(e)
+        who = {h: settings.head(h.device_id) for h in heads}
+        want = config["host"].get("character")
+        host = next((h for h in heads if want and who[h]["character"] == want), None)
+        if want and host is None:
+            return f"the host ({want}) isn't in the room: put them on the stage or on a head"
+        host = host or heads[0]
+        voice = config["host"].get("voice") or ""
+        if voice and not (settings.voices_dir / f"{voice}.wav").exists():
+            return f"interview.json: there's no voice called {voice!r}"
+        # Guests in the order of their cards (guest1, guest2...), then any others.
+        order = [c.get("character") for c in config.get("guests") or []]
+        guests = sorted((h for h in heads if h is not host),
+                        key=lambda h: order.index(who[h]["character"]) if who[h]["character"] in order else len(order))
+        demo = bool(config.get("demo") if demo is None else demo)
+        await self._cut_off("the interview")
+        self.interview = interview.Interview(config, self.name(host), [(self.name(h), who[h]["character"]) for h in guests],
+                                             demo, settings.base / "interview-log.jsonl")
+        self.interview_voice, self.interview_fails = voice, 0
+        self.prepare_fillers()  # the host's listening reactions, if they aren't ready yet
+        log.info("interview%s: %s hosts %s", " (demo)" if demo else "", self.name(host),
+                 ", ".join(g["name"] for g in self.interview.guests))
+        self.talking = self._task(self._converse(self._host_turn()))
+        return ""
+
+    async def end_interview(self) -> bool:
+        """From the page: the host signs off next (now, if nobody's talking)."""
+        if not self.interview:
+            return False
+        self.interview.skip_to_end()
+        log.info("interview: ending; the host signs off next")
+        if not self.busy():
+            self.talking = self._task(self._converse(self._host_turn()))
+        return True
+
+    def interview_status(self) -> dict | None:
+        return self.interview.status() if self.interview else None
+
+    def _end_interview(self, why: str):
+        log.info("interview over (%s)", why)
+        self.interview = None
+        for head in self.heads.values():
+            head.brain.hear(None, "[The interview show is over. Back to normal.]")
+
+    def _interview_host(self) -> Head | None:
+        return self._head_named(self.interview.host_head) if self.interview else None
+
+    def _host_turn(self, heard: str = "", silent: bool = False) -> Turn | None:
+        host = self._interview_host()
+        return host and Turn(self, responder=host, voice_name=self.interview_voice,
+                             compose=lambda turn: self._compose_host(turn, heard, silent))
+
+    def _compose_host(self, turn: Turn, heard: str = "", silent: bool = False) -> str:
+        """On the worker thread: the host's JSON, put into the show; returns the
+        line to say ("" if there's none)."""
+        show = self.interview
+        if not show or show.over:
+            return ""
+        note = show.host_note(heard, " ".join(turn.answer), silent)
+        for attempt in range(2):
+            try:
+                reply = turn.responder.brain.json_reply(note)
+                break
+            except Exception as e:
+                if self.ai.is_rate_limit(e):
+                    raise
+                log.warning("interview: the host's reply failed: %s%s", e, "; trying again" if not attempt else "")
+        else:
+            return ""
+        if self.interview is not show or turn.cancelled.is_set():
+            return ""  # stopped meanwhile
+        out = show.apply_host(reply)
+        turn.interview_next = out["next"]
+        if out.get("reaction"):
+            turn.loop.call_soon_threadsafe(self._react, turn.responder, out["reaction"])
+        return out["line"]
+
+    def interview_heard(self, turn: Turn, cut: bool):
+        """On a person's turn's worker: the host answers them (a visitor's
+        answer in demo mode, or anyone cutting in)."""
+        show = self.interview
+        if cut:
+            log.info("heard %r: the host signs off", turn.heard)
+            show.skip_to_end()
+        show.heard_visitor()
+        heard = "" if cut else turn.heard
+        turn.responder = self._interview_host()
+        turn.voice_name = self.interview_voice
+        turn.compose = lambda t: self._compose_host(t, heard)
+
+    def _listener_reactions(self, turn: Turn, said: str):
+        """The heads not talking react to `said` as it plays (a laugh, an "mm"),
+        as the small model picks for each (pipeline.pick_reactions), asked on a
+        thread now that the line's text is final. In an interview the host
+        picks its own with its next move (_compose_host), so it's left out of
+        reactions to a guest."""
+        settings = self.ai.settings
+        if (not settings.values.get("reactions", True) or turn.unison or turn.relay or turn.deep or self.scene
+                or self.script_show or not hasattr(self.ai, "pick_reactions")):
+            return
+        speaker = turn.responder
+        listeners = [h for h in self.heads.values() if h is not speaker]
+        show = ""
+        if self.interview:
+            if not self.interview.config.get("reactions", True):
+                return
+            host = self._interview_host()
+            if speaker is not host:
+                listeners = [h for h in listeners if h is not host]
+            show = f"an interview show hosted by {self.interview.host}"
+        if not listeners or not speaker:
+            return
+        who = [(self.name(h), self.ai.persona_bio(settings.prompt(settings.head(h.device_id)["persona"]), 120))
+               for h in listeners]
+        recent = list(self.recent)[:-1]  # the line itself is the last one
+        loop = asyncio.get_running_loop()
+
+        def ask():
+            picks = self.ai.pick_reactions(self.name(speaker), said, who, recent, show)
+            heard = []
+            for h in listeners:
+                kind = interview.reaction_kind(picks.get(self.name(h)))
+                if not kind:
+                    continue
+                kept = random.random() < interview.REACTION_KEEP[kind]
+                heard.append(f"{self.name(h)} {kind}" + ("" if kept else " (skipped)"))
+                if kept:
+                    loop.call_soon_threadsafe(self._react, h, kind, turn)
+            log.info("listening to %s: %s", self.name(speaker), ", ".join(heard) or "no reactions")
+        threading.Thread(target=ask, daemon=True, name="reactions").start()
+
+    def _react(self, head: Head, kind: str, playing: Turn | None = None):
+        """Passive listening: `head` makes a small sound (a laugh, an "mm",
+        interview.REACTIONS) while the line `playing` (by default the one
+        playing now) is still being said: at a sentence break in it, or over
+        its end for a laugh. Two at most per line, never on top of each other."""
+        playing = playing or self.current
+        if not playing or playing.responder is head or playing.unison or not playing.started_at \
+                or not playing.durations or playing.cancelled.is_set():
+            return  # that line's over, or isn't one to react to
+        if playing.reacts is not None and len(playing.reacts) >= MAX_REACTIONS:
+            return
+        settings = self.ai.settings
+        own = self.interview_voice if self.interview and head is self._interview_host() else ""
+        voice = settings.voice_kwargs(own or settings.head(head.device_id)["voice"])
+        made = [(p, pcm) for p in interview.REACTIONS[kind] if (pcm := self.ready_line(voice, p))]
+        if not made:
+            log.info("%s would react (%s), but those lines aren't rendered yet", self.name(head), kind)
+            return
+        phrase, pcm = random.choice(made)
+        at, now = reaction_time(kind, playing.durations, time.monotonic() - playing.started_at)
+        if at is None:
+            log.info("%s's reaction (%s) came too late", self.name(head), kind)
+            return
+        if playing.reacts is not None:
+            # Not on top of another listener's.
+            seconds = len(pcm) / 2 / self.ai.tts_rate
+            while any(abs(at - t) < REACT_APART_S for t in playing.reacts):
+                at += REACT_APART_S
+            if at > sum(playing.durations) + REACT_GAP_S + seconds:
+                return
+            playing.reacts.append(at)
+        if self.reactions is None:
+            self.reactions = {}
+        self.reactions[head] = self._task(self._play_reaction(head, phrase, pcm, at - now, playing))
+
+    async def _play_reaction(self, head: Head, phrase: str, pcm: bytes, delay: float, playing: Turn):
+        await asyncio.sleep(delay)
+        if playing.cancelled.is_set() or self.paused:
+            return
+        seconds = len(pcm) / 2 / self.ai.tts_rate
+        self.deaf_until = max(self.deaf_until, time.monotonic() + seconds + ECHO_TAIL_S)
+        log.info("%s reacts: %s", self.name(head), phrase)
+        try:
+            reply = self.reply_stream(head)
+            await reply.begin()
+            await reply.write(pcm, self.cue(head, phrase))
+            await reply.end()
+            await asyncio.sleep(seconds)  # while it plays
+        except ConnectionClosed:
+            pass
+
+    def _guest_turn(self, head: Head, guest: dict) -> Turn:
+        return Turn(self, responder=head, pending=[(None, self.interview.guest_note(guest))],
+                    sentences=self.interview.config.get("guest_max_sentences", 2))
+
+    def _interview_next(self, turn: Turn, said: str) -> Turn | None:
+        """After every guest line, the host; after the host, whoever they
+        called on (or the visitor, by mic, in demo mode); None when it's over."""
+        show = self.interview
+        host = self._interview_host()
+        if host is None:
+            self._end_interview("the host left")
+            return None
+        if turn.compose or turn.responder is host:
+            if not said:
+                self.interview_fails += 1
+                if show.over or self.interview_fails > 2:
+                    self._end_interview("signed off" if show.over else "the host had nothing to say")
+                    return None
+                return self._host_turn()
+            self.interview_fails = 0
+            if show.over:
+                self._end_interview("signed off")
+                return None
+            nxt = turn.interview_next
+            if nxt == interview.VISITOR:
+                self._wait_for_visitor(show)
+                return None
+            head = self._head_named(nxt["head"]) if isinstance(nxt, dict) else None
+            if head is None or head is host:
+                return self._host_turn()  # that guest has gone
+            return self._guest_turn(head, nxt)
+        guest = next((g for g in show.guests if g["head"] == self.name(turn.responder)), None)
+        if guest and said:
+            show.guest_said(guest, said)
+        return self._host_turn()
+
+    def _wait_for_visitor(self, show: "interview.Interview"):
+        """Demo mode: the host asked the visitor something. Their answer comes
+        in as an ordinary person's turn (interview_heard); if none comes, the
+        host makes a joke of it and carries on."""
+        log.info("interview: waiting for the visitor to answer")
+
+        async def shy():
+            # From when the question has been said, not when it was written.
+            while self.busy() and self.interview is show:
+                await asyncio.sleep(0.2)
+            await asyncio.sleep(show.config.get("visitor_wait_s", 20))
+            if self.interview is show and show.waiting_since and not self.busy() and not self.person:
+                show.heard_visitor()
+                log.info("interview: the visitor didn't answer; the host carries on")
+                self.talking = self._task(self._converse(self._host_turn(silent=True)))
+        self._task(shy())
+
+    # --- Script mode (script.py) ---
+
+    def _cast_heads(self) -> list[tuple[str, str]]:
+        settings = self.ai.settings
+        return [(self.name(h), settings.head(h.device_id)["character"]) for h in self.heads.values()]
+
+    async def cast_script(self, text: str) -> dict:
+        """From the page: the script's roles and who'd play each (script.auto_cast,
+        with the chat model matching roles to the heads' characters).
+        ValueError if it isn't a script."""
+        lines = scripts.parse(text)
+        return {"roles": [{"role": r.name, "lines": r.lines, "words": r.words} for r in scripts.roles(lines)],
+                "cast": await self._auto_cast(lines), "heads": [self.name(h) for h in self.heads.values()]}
+
+    async def _auto_cast(self, lines: list) -> dict:
+        heads = self._cast_heads()
+        picks = None
+        ask = getattr(self.ai, "cast_script", None)
+        all_roles = scripts.roles(lines)
+        if ask and heads and set(scripts.named_cast([r.name for r in all_roles], heads)) != {r.name for r in all_roles}:
+            settings = self.ai.settings
+            bios = [(self.name(h), self.ai.persona_bio(settings.prompt(settings.head(h.device_id)["persona"]), 160))
+                    for h in self.heads.values()]
+            picks = await asyncio.to_thread(ask, [(r.name, r.sample) for r in all_roles], bios)
+        return scripts.auto_cast(lines, heads, picks)
+
+    async def start_script(self, text: str, cast: dict | None = None, title: str = "") -> str:
+        """From the page: the heads act out `text` (script.parse). `cast`:
+        {role: head name or "human"}; roles left out are cast automatically.
+        Whatever the heads are saying is cut off. Returns why it can't start
+        ("" when it has)."""
+        if not self.heads:
+            return "nobody's in the room: connect a head, or open a stage window with someone on stage"
+        if self.paused:
+            return "the heads are paused"
+        if self.scene or self.planning or self.interview or self.script_show:
+            return "a scene, interview or script is already on: end it first"
+        try:
+            lines = scripts.parse(text)
+            given = scripts.check_cast(lines, cast or {}, [self.name(h) for h in self.heads.values()])
+        except ValueError as e:
+            return str(e)
+        roles = {r.name for r in scripts.roles(lines)}
+        full = given if set(given) >= roles else {**(await self._auto_cast(lines)), **given}
+        if all(who == scripts.HUMAN for who in full.values()):
+            return "every role is cast to a human: give the heads something to say"
+        await self._cut_off("the script")
+        self.script_show = scripts.Show(lines, full, title.strip()[:80],
+                                        self.ai.settings.base / "script-log.jsonl")
+        self.script_ready = None
+        log.info("script%s: %d lines. %s", f" {title!r}" if title else "", len(lines),
+                 "; ".join(f"{who} as {role}" for role, who in full.items()))
+        first = self._script_line()
+        if first:
+            self.talking = self._task(self._converse(first))
+        return ""
+
+    async def end_script(self) -> bool:
+        """From the page: stop acting it out, now."""
+        if not self.script_show:
+            return False
+        self._end_script("ended")
+        await self._cut_off("the end of the script")
+        return True
+
+    async def script_cue(self) -> bool:
+        """From the page: the human's line is said (or skipped), or a stalled
+        show carries on. False if there's nothing to move on from."""
+        show = self.script_show
+        if not show or self.busy():
+            return False
+        if show.is_human(show.current()):
+            show.skip()
+        turn = self._script_line()
+        if turn:
+            self.talking = self._task(self._converse(turn))
+        return True
+
+    def script_status(self) -> dict | None:
+        if not self.script_show:
+            return None
+        playing = self.current if isinstance(self.current, Turn) and self.current.script_show else None
+        return {**self.script_show.status(),
+                "playing": playing and {"who": self.name(playing.responder), "line_no": playing.script_index + 1,
+                                        "role": self.script_show.lines[playing.script_index].role}}
+
+    def _end_script(self, why: str):
+        show = self.script_show
+        if not show:
+            return
+        log.info("script over (%s) at line %d of %d", why, min(show.pos + 1, len(show.lines)), len(show.lines))
+        show.over = True
+        if self.script_ready:
+            self.script_ready.cancel()
+        self.script_show = self.script_ready = None
+        for head in self.heads.values():
+            head.brain.hear(None, "[The script is over. You are yourselves again.]")
+
+    def script_heard(self, turn: Turn, cut: bool):
+        """On a person's turn's worker, during a script: "cut" ends it; else,
+        if it's a human's line to say, note which (_script_next counts it, on
+        the loop, once the turn's gone through). Anything else is ignored."""
+        show = self.script_show
+        if cut:
+            log.info("heard %r: ending the script", turn.heard)
+            turn.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.end_script()))
+            return
+        if show and show.is_human(show.current()):
+            turn.script_show, turn.script_for = show, show.pos
+            log.info("heard %r for %s's line", turn.heard, show.current().role)
+        else:
+            log.info("ignoring %r (the heads are acting out a script)", turn.heard)
+
+    def _script_next(self, turn: Turn, said: str) -> Turn | None:
+        """After a line of the script: the next one (None at a human's line, or the end)."""
+        show = self.script_show
+        if turn.script_show is not show:
+            return None  # not this show's
+        if turn.script_index is not None:
+            show.said(turn.script_index, said, self.name(turn.responder) if turn.responder else "")
+        elif turn.script_for is not None and turn.script_for == show.pos and turn.heard:
+            if not show.heard(turn.heard):
+                log.info("script: that's part of %s's line; waiting for the rest", show.current().role)
+                self._task(self._script_rest(show, show.partial_at))
+                return None
+        else:
+            return None
+        return self._script_line()
+
+    async def _script_rest(self, show, since: float):
+        """A person said part of their line and stopped: once it's quiet for a
+        while (script.HUMAN_PAUSE_S), the heads carry on anyway."""
+        while True:
+            await asyncio.sleep(0.5)
+            if self.script_show is not show or show.partial_at != since:
+                return  # over, or they said more
+            if self.busy() or self.person or self._someone_talking():
+                continue
+            if time.monotonic() - since >= scripts.HUMAN_PAUSE_S:
+                break
+        log.info("script: carrying on after %r", show.partial)
+        show.said(show.pos, show.partial, scripts.HUMAN)
+        turn = self._script_line()
+        if turn:
+            self.talking = self._task(self._converse(turn))
+
+    def _script_line(self) -> Turn | None:
+        """The script's line at its `pos`, being made; None if it's a human's
+        (the line after it is made meanwhile) or the script is over."""
+        show = self.script_show
+        if not show:
+            return None
+        line = show.current()
+        if line is None:
+            self._end_script("the end")
+            return None
+        if show.is_human(line):
+            log.info("script: line %d is the human's, as %s: %r", show.pos + 1, line.role, line.text[:80])
+            after = show.pos + 1
+            if (after < len(show.lines) and not show.is_human(show.lines[after])
+                    and not (self.script_ready and self.script_ready.script_index == after)):
+                self.script_ready = self._script_turn(after)
+            return None
+        return self._script_turn(show.pos)
+
+    def _script_turn(self, index: int) -> Turn | None:
+        show = self.script_show
+        ready = self.script_ready
+        if ready and ready.script_show is show and ready.script_index == index and not ready.cancelled.is_set():
+            self.script_ready = None
+            return ready
+        line = show.lines[index]
+        head = self._head_named(show.player(line))
+        if head is None:
+            # Its head has gone: whoever's been quiet longest reads it.
+            head = min(self.heads.values(), key=lambda h: h.last_spoke, default=None)
+            if head is None:
+                self._end_script("nobody's left to say it")
+                return None
+            log.info("script: %s isn't here; %s reads %s's line", show.player(line), self.name(head), line.role)
+        turn = Turn(self, responder=head, script=line.text)
+        turn.scripted, turn.script_show, turn.script_index = True, show, index
+        return turn
+
     def _listen_after(self):
-        """Mics on again once the room's echo has died down."""
-        self.deaf_until = time.monotonic() + ECHO_TAIL_S
+        """Mics on again once the room's echo has died down (and any listening
+        reaction has finished: a laugh in the gap isn't a person cutting in)."""
+        self.deaf_until = max(self.deaf_until, time.monotonic() + ECHO_TAIL_S)
         for h in self.ears():
             h.endpointer.reset()
             h.ear.clear()
@@ -2078,9 +2660,12 @@ class Room:
         devices = [h.device_id for h in list(self.heads.values())]
         devices += [c["device_id"] for c in settings.characters.on_stage()]
         devices += [d for d in settings.values["heads"] if not characters.stage_character(d)]
+        names = [settings.head(device_id)["voice"] for device_id in devices]
+        if self.interview_voice:
+            names.insert(0, self.interview_voice)  # the interview host's, if it has its own
         voices = {}
-        for device_id in devices:
-            voice = settings.voice_kwargs(settings.head(device_id)["voice"])
+        for name in names:
+            voice = settings.voice_kwargs(name)
             voices.setdefault(self._voice_key(voice), voice)
         return list(voices.values())
 
@@ -2096,7 +2681,8 @@ class Room:
         async def render():
             rendered = 0
             voices = self._voices_to_prepare()
-            for group in (ALL_FILLERS, [ACK_LINE] + HELPER_ACKS + LOOKUP_LINES + COMPUTE_LINES + LOG_LINES + SHARE_LINES):
+            for group in (ALL_FILLERS, [ACK_LINE] + HELPER_ACKS + LOOKUP_LINES + COMPUTE_LINES + LOG_LINES + SHARE_LINES
+                          + interview.ALL_REACTIONS):
                 for voice in voices:
                     made = self.fillers.setdefault(self._voice_key(voice), {})
                     for phrase in group:
@@ -2417,8 +3003,8 @@ class Room:
             return "nobody's in the room: connect a head, or open a stage window with someone on stage"
         if self.paused:
             return "the heads are paused"
-        if self.scene or self.planning:
-            return "a scene is already on: end it first"
+        if self.scene or self.planning or self.script_show:
+            return "a scene or script is already on: end it first"
         await self._cut_off("the scene")
         self.plan_scene(request)
         first = min(heads, key=lambda h: h.last_spoke)
@@ -2457,10 +3043,14 @@ class Room:
             raise ValueError("the heads are paused: resume them first")
         if self.scene or self.planning:
             raise ValueError("a scene is on: end it first")
+        if self.script_show:
+            raise ValueError("a script is on: end it first")
 
     async def wrap_up(self) -> bool:
         """From the stage: a scene gets its curtain; otherwise the line playing
         is the last, and nobody answers it. False if nothing's going on."""
+        if self.script_show:
+            return await self.end_script()
         if self.scene:
             return await self.end_scene()
         if self.planning:

@@ -62,6 +62,11 @@
   select, input[type=text], input[type=number], input[type=url], input[type=email], textarea { width: 100%; font: inherit; color: var(--text);
             background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
   textarea { resize: vertical; min-height: 120px; }
+  .script-cast { display: grid; grid-template-columns: minmax(8em, max-content) minmax(10em, 16em); gap: 6px 12px;
+                 align-items: center; margin-top: 10px; }
+  .script-cast:empty { display: none; }
+  .script-cue { margin-top: 10px; padding: 10px 12px; border: 2px solid var(--accent); border-radius: 10px; }
+  .script-line { font-size: 18px; margin: 4px 0; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
   button { font: inherit; border: 1px solid var(--line); background: var(--field); color: var(--text);
            border-radius: 8px; padding: 7px 12px; cursor: pointer; }
@@ -319,7 +324,7 @@
   <section data-tab="home" class="admin-only">
     <h2>Instructions for every head</h2>
     <textarea id="ordersText" rows="3" style="min-height:70px" spellcheck="true"
-      placeholder="e.g. It's Halloween: trick-or-treaters come by, and you love talking about their costumes"></textarea>
+      placeholder="e.g. We have guests over for dinner: be on your best behaviour"></textarea>
     <div class="row">
       <select id="ordersWhen" style="width:auto">
         <option value="0">Just keep it in mind</option>
@@ -420,8 +425,56 @@
   </section>
 
   <section data-tab="show">
+    <h2>Act out a script</h2>
+    <textarea id="scriptText" rows="8" spellcheck="false" placeholder="ROMEO: But soft, what light through yonder window breaks?
+JULIET: Romeo? Is that you?
+YOU: Hold on, who's down there?"></textarea>
+    <div class="row">
+      <button id="castScript">Cast it</button>
+      <button id="startScript" class="primary">Act it out</button>
+    </div>
+    <div id="scriptCast" class="script-cast"></div>
+    <div id="scriptStatus" class="hint"></div>
+    <div id="scriptCueBox" class="script-cue" hidden>
+      <div><b id="scriptCueRole"></b> <span class="hint">(that's a person: say it to the heads)</span></div>
+      <div id="scriptCueText" class="script-line"></div>
+      <div id="scriptCueHeard" class="hint"></div>
+    </div>
+    <div class="row" id="scriptControls" hidden>
+      <button id="scriptCue">Next line</button>
+      <button id="endScript">End script</button>
+    </div>
+    <p class="hint">Write each line as <code>NAME: what they say</code> (or screenplay style, the name on a
+      line of its own); lines in (brackets) are stage directions and are skipped, and "(laughs)" is a laugh.
+      <b>Cast it</b> picks who plays what: roles named for a head go to it, the rest to whoever suits them
+      best. Set any role to <b>Human</b> and the heads wait for a person to say that line into a mic (shown
+      here as a cue) before carrying on; <b>Next line</b> skips it. Roles called "You" or "Human" start as
+      a person's. Say "cut" or "stop" to end it.</p>
+  </section>
+
+  <section data-tab="show">
+    <h2>Interview</h2>
+    <div class="row" style="margin-top:0">
+      <button id="startInterview" class="primary">Start the show</button>
+      <label class="switch"><input type="checkbox" id="interviewDemo"> Demo: interview the visitor first</label>
+    </div>
+    <div id="interviewStatus" class="hint"></div>
+    <div class="row" id="interviewControls" hidden><button id="endInterview">Sign off</button></div>
+    <p class="hint">One head hosts and drives the show; the others are guests who only speak when the
+      host calls on them. The host, guest cards and rundown are in <code>server/interview.json</code>
+      (copy <code>interview.example.json</code>). Every turn's beat and move is logged to
+      <code>interview-log.jsonl</code>. Say "cut" to have the host sign off.</p>
+  </section>
+
+  <section data-tab="show">
     <h2>Conversation</h2>
     <label class="switch"><input type="checkbox" id="conversation"> Heads talk to each other</label>
+    <label class="switch" style="margin-top:8px"><input type="checkbox" id="reactions">
+      Listeners react while a head talks (a laugh, "mm", "yeah", "okay", "oh")</label>
+    <label style="display:block;margin-top:12px">Another assistant in the room (its wake words, comma-separated)
+      <input type="text" id="yieldTo" placeholder="Alexa, Echo" style="width:100%"></label>
+    <p class="hint">When a sentence starts with one of these, the heads stay quiet and let it answer.
+      Name a head to cut back in. Leave it empty if there's no other assistant.</p>
     <label class="slider" style="margin-top:12px"><span>Lines before they wait for a person
       <b id="maxLinesVal"></b></span>
       <input type="range" id="maxLines" min="1" max="12" step="1"></label>
@@ -865,8 +918,12 @@ function render(s) {
   renderScenarios(s);
   renderHome(s);
   renderScene(s.scene);
+  renderInterview(s.interview);
+  renderScript(s.script);
   renderPaused(s.paused);
   $("conversation").checked = s.conversation;
+  $("reactions").checked = s.reactions !== false;
+  if (document.activeElement !== $("yieldTo")) $("yieldTo").value = s.yield_to || "";
   $("webSearch").checked = s.web_search;
   $("webSearch").disabled = !s.search_key;
   if (!s.search_key) $("webSearchHint").textContent = "Needs TAVILY_API_KEY in server/.env.";
@@ -1149,6 +1206,8 @@ async function updateHead(id, changes) {
 }
 
 $("conversation").onchange = (e) => update({ conversation: e.target.checked });
+$("reactions").onchange = (e) => update({ reactions: e.target.checked });
+$("yieldTo").onchange = (e) => update({ yield_to: e.target.value });
 $("webSearch").onchange = (e) => update({ web_search: e.target.checked });
 $("maxLines").oninput = (e) => ($("maxLinesVal").textContent = e.target.value);
 $("maxLines").onchange = (e) => update({ max_lines: +e.target.value });
@@ -1189,6 +1248,85 @@ function renderScene(scene) {
   const cast = document.createElement("div");
   cast.textContent = Object.entries(scene.roles).map(([head, r]) => `${head} as ${r.character}`).join(" · ");
   box.append(title, cast);
+}
+
+// --- Show: act out a script ---
+
+let scriptCastFor = "";  // the script text the cast dropdowns are for
+$("scriptText").value = localStorage.getItem("medusa.script") || "";
+$("scriptText").oninput = () => localStorage.setItem("medusa.script", $("scriptText").value);
+
+function scriptCast() {
+  if (scriptCastFor !== $("scriptText").value) return null;
+  const cast = {};
+  for (const sel of $("scriptCast").querySelectorAll("select")) cast[sel.dataset.role] = sel.value;
+  return cast;
+}
+
+$("castScript").onclick = async () => {
+  try {
+    const text = $("scriptText").value;
+    const r = await api("POST", "/api/script/cast", { text });
+    const box = $("scriptCast");
+    box.replaceChildren();
+    for (const role of r.roles) {
+      const label = document.createElement("div");
+      label.textContent = `${role.role} (${role.lines} line${role.lines === 1 ? "" : "s"})`;
+      const sel = document.createElement("select");
+      sel.dataset.role = role.role;
+      for (const who of [...r.heads, "human"]) {
+        const opt = document.createElement("option");
+        opt.value = who;
+        opt.textContent = who === "human" ? "Human (a person says it)" : who;
+        sel.append(opt);
+      }
+      sel.value = r.cast[role.role] || "human";
+      box.append(label, sel);
+    }
+    scriptCastFor = text;
+  } catch (e) { toast(e.message, true); }
+};
+
+$("startScript").onclick = async () => {
+  try {
+    await api("POST", "/api/script", { text: $("scriptText").value, cast: scriptCast() });
+    toast("Places!");
+  } catch (e) { toast(e.message, true); }
+};
+$("scriptCue").onclick = async () => {
+  try { await api("POST", "/api/script/cue", {}); } catch (e) { toast(e.message, true); }
+};
+$("endScript").onclick = async () => {
+  try { await api("POST", "/api/script/end", {}); toast("Curtain"); } catch (e) { toast(e.message, true); }
+};
+
+function renderScript(show) {
+  $("scriptControls").hidden = !show;
+  $("startScript").disabled = !!show;
+  $("scriptCueBox").hidden = !(show && show.cue);
+  if (!show) { $("scriptStatus").textContent = ""; return; }
+  // The next line is decided while one still plays: show the one playing.
+  const now = show.playing ? ` · now: ${show.playing.who} as ${show.playing.role}` : "";
+  const up = show.next[0];
+  const then = up && !show.cue ? ` · then ${up.who} as ${up.role}` : "";
+  const lineNo = show.playing ? show.playing.line_no : show.line_no;
+  $("scriptStatus").textContent = `Line ${lineNo} of ${show.lines}${now}${show.playing ? then : ""}`;
+  if (show.cue) {
+    $("scriptCueRole").textContent = `Your line, as ${show.cue.role}:`;
+    $("scriptCueText").textContent = show.cue.text;
+    $("scriptCueHeard").textContent = show.cue.heard ? `Heard so far: "${show.cue.heard}"` : "";
+  }
+}
+
+function renderInterview(show) {
+  const box = $("interviewStatus");
+  $("interviewControls").hidden = !show;
+  $("startInterview").disabled = !!show;
+  if (!show) { box.textContent = ""; return; }
+  const waiting = show.waiting_for_visitor ? " · waiting for the visitor" : "";
+  box.textContent = `${show.host} hosting ${show.guests.join(" & ")}${show.demo ? " (demo)" : ""} · ` +
+    `beat ${show.beat_no} of ${show.beats}: ${show.beat}${waiting}` +
+    (show.moves.length ? ` · moves: ${show.moves.join(", ")}` : "");
 }
 
 // --- Show: who's on ---
@@ -1431,6 +1569,16 @@ $("startScene").onclick = async () => {
     toast("Places, everyone");
     renderScene({ planning: true });
   } catch (e) { toast(e.message, true); }
+};
+$("startInterview").onclick = async () => {
+  try {
+    await api("POST", "/api/interview", { demo: $("interviewDemo").checked });
+    toast("On air");
+  } catch (e) { toast(e.message, true); }
+};
+$("endInterview").onclick = async () => {
+  try { await api("POST", "/api/interview/end", {}); toast("Signing off"); }
+  catch (e) { toast(e.message, true); }
 };
 $("endScene").onclick = async () => {
   try { await api("POST", "/api/scene/end", {}); toast("Curtain"); }
@@ -2904,6 +3052,8 @@ setInterval(async () => {
     renderMeet(state);
     renderHome(state);
     renderScene(s.scene);
+    renderInterview(s.interview);
+    renderScript(s.script);
     renderPaused(s.paused);
     // Redraw the cards only when a head or a character changes, so typing isn't interrupted.
     changed ? renderHeadCards(state) : renderHeads(s.heads);
