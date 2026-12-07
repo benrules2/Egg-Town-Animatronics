@@ -1,10 +1,10 @@
-<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:82492b8500a977fd -->
+<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:059f41ba7e31011b -->
 # An Animatronic Hello World
 
 > This guide is also a post on [Cyber Omelette](https://cyber-omelette.com/posts/an-animatronic-hello-world.html),
 > with an overlay showing which parts were written by a human and which by AI.
 
-I like robots, and had a great excuse to build a pointless [Jeff Probst](https://cyber-omelette.com/posts/building-robotic-jeff-probst.html) in 2025 for a gameshow with friends. It took me many many iterations to get the eyes, arm, and mouth mechanisms working (not to mention voice and personality).  When I started the project, I was surprised there wasn't some existing Chuck E. Cheese [/r/shittyrobots](https://www.reddit.com/r/shittyrobots/) version of this project to start from, so have been slowly working toward building that myself.
+I like robots, and had a great excuse to build an uncanny-valley robotic [Jeff Probst](https://cyber-omelette.com/posts/building-robotic-jeff-probst.html) in 2025 for a gameshow with friends. It took me many many iterations to get the eyes, arm, and mouth mechanisms working (not to mention voice and personality).  When I started the project, I was surprised there wasn't some existing Chuck E. Cheese [/r/shittyrobots](https://www.reddit.com/r/shittyrobots/) version of this project to start from, so have been slowly working toward building that myself.
 
 <p align="center"><a href="jeffbot-original.jpg"><img src="jeffbot-original.jpg" width="450" alt="jeffbot original"></a></p>
 
