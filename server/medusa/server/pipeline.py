@@ -1029,6 +1029,36 @@ Reply with JSON only:
             "roles": roles, "beats": beats[:8]}
 
 
+def cast_script(client: cohere.ClientV2, roles: list[tuple[str, list[str]]],
+                heads: list[tuple[str, str]]) -> dict[str, str]:
+    """Script mode's casting (script.auto_cast): which head suits each role,
+    from the role's first lines and each head's bio, as {role: head}. A head
+    may take more than one role when there are more roles than heads. {} if it
+    can't be asked."""
+    parts = "\n".join(f"- {name}: " + " / ".join(f'"{s}"' for s in sample) for name, sample in roles)
+    performers = "\n".join(f"- {n}: {bio}" if bio else f"- {n}" for n, bio in heads)
+    prompt = f"""Cast a script for robot heads to read out loud. Give each role to the performer whose personality \
+and voice fits it best. Use every performer if there are enough roles; when there are more roles than performers, \
+some play two, but avoid giving one performer two roles that talk to each other.
+
+Roles (with their first lines):
+{parts}
+
+Performers:
+{performers}
+
+Reply with JSON only, every role as a key and a performer's exact name as its value: \
+{json.dumps({name: "<performer>" for name, _ in roles})}"""
+    try:
+        res = client.chat(model=CHAT_MODEL, messages=[{"role": "user", "content": prompt}], max_tokens=400,
+                          response_format={"type": "json_object"}, request_options=NO_RETRY)
+        picks = json.loads(_json_only("".join(c.text for c in res.message.content if c.type == "text")))
+    except Exception as e:
+        log.info("couldn't ask who should play what (%s); sharing the roles out", e)
+        return {}
+    return {str(k): str(v) for k, v in picks.items()} if isinstance(picks, dict) else {}
+
+
 HIVE_PROMPT = """Robot heads named {names} are in a room with people. They are about to speak as one creepy \
 robot hive mind, passing the words between them mid-sentence. Someone just said to them: "{request}"
 {context}

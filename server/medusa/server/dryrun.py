@@ -7,6 +7,7 @@ For tuning the dialogue.
     python dryrun.py scene "a heist" --heads max alex --cut-after 5
     python dryrun.py interview                  # interview.json's host and guests
     python dryrun.py interview --demo --visitor "I'm Pat, I'm a dentist"
+    python dryrun.py script balcony.txt --heads ivy theo   # who'd play what, and the lines in order
 
 Each line is one chat-model call; it paces itself to stay under the per-minute
 chat limit.
@@ -20,6 +21,7 @@ from pathlib import Path
 
 import interview
 import pipeline
+import script
 import keysetup
 import room
 
@@ -239,9 +241,29 @@ class DryRun:
             last = head
 
 
+def cast_only(path: Path, names: list[str], humans: list[str]):
+    """Script mode's casting, as Room does it (the chat model matching roles
+    to the personas), then the script as it would be said. No TTS, no lines
+    made: a script's words are its own."""
+    lines = script.parse(path.read_text(encoding="utf-8"))
+    run = DryRun(names)
+    heads = [(h.name, h.slug) for h in run.heads]
+    picks = pipeline.cast_script(run.client, [(r.name, r.sample) for r in script.roles(lines)],
+                                 [(h.name, pipeline.persona_bio(h.persona, 160)) for h in run.heads])
+    cast = script.auto_cast(lines, heads, picks)
+    cast.update({r: script.HUMAN for r in cast if r.lower() in {h.lower() for h in humans}})
+    print("=== cast")
+    for r in script.roles(lines):
+        print(f"{r.name:>20}: {cast[r.name]}  ({r.lines} lines, {r.words} words)")
+    print("\n=== the script")
+    for ln in lines:
+        who = cast[ln.role]
+        print(f"{'(you) ' if who == script.HUMAN else ''}{who} as {ln.role}: {ln.text}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("mode", choices=["scene", "chat", "interview"])
+    p.add_argument("mode", choices=["scene", "chat", "interview", "script"])
     p.add_argument("prompt", nargs="?", default="", help="what to act out, or what to talk about")
     p.add_argument("--heads", nargs="+", help="persona names (interview: the host first; default: "
                                                "interview.json's host and guests)")
@@ -252,6 +274,7 @@ def main():
     p.add_argument("--cut-after", type=int, help="scene: say 'cut' after this many lines")
     p.add_argument("--lines", type=int, default=8, help="chat: how many lines")
     p.add_argument("--after", help="scene: something a person says once it's over")
+    p.add_argument("--human", nargs="+", default=[], help="script: roles a person plays")
     args = p.parse_args()
     keysetup.load_env(Path(__file__).parent / ".env")  # the keys, as the server reads them
 
@@ -263,6 +286,11 @@ def main():
         run = DryRun(heads)
         run.reactions = args.reactions
         run.interview(config, args.demo or config.get("demo"), args.visitor)
+        return
+    if args.mode == "script":
+        if not args.prompt:
+            p.error("give the script's file")
+        cast_only(Path(args.prompt), args.heads or ["max", "alex", "ivy"], args.human)
         return
     if not args.prompt:
         p.error("say what to act out or talk about")

@@ -109,7 +109,7 @@ Don't also start `./run.sh` by hand while pm2 runs it: the ports are taken.
 
 - `/` is the config page:
   - **Home**: what's running, quick ways to start something, and a setup checklist.
-  - **Show**: the scenario (a saved setup per demo), who's on, scenes, conversation settings, Google Meet,
+  - **Show**: the scenario (a saved setup per demo), who's on, scenes, scripts, conversation settings, Google Meet,
     and showing them a photo or link.
   - **Characters**: names, personalities, voices and faces; print a face for a physical head.
   - **Voices**: clone a voice, the default voice and its quality, and try a line.
@@ -120,6 +120,27 @@ Don't also start `./run.sh` by hand while pm2 runs it: the ports are taken.
   through its speakers and (optionally) its mic.
 - `/stage?camera` is the camera extra: no heads, just a phone's rear camera, its latest
   frame (every 15 seconds) shown to every head whose model can see, every ~5 lines.
+
+## Script mode
+
+Paste a script and the heads act it out word for word, each in their own voice.
+
+- **Show → Act out a script**: write each line as `NAME: what they say` (or screenplay
+  style, the name in capitals on a line of its own). A line of its own in (brackets) is a
+  stage direction and is skipped; in a line, "(laughs)" becomes a laugh and other
+  directions are dropped.
+- **Cast it** decides who plays what: a role named for a head or its character goes to it,
+  the chat model gives the rest to whichever head suits them (a head can play two parts
+  when there are more roles than heads, though not two that talk to each other if it can
+  help it). Change any role in its dropdown, including to **Human**.
+- A **Human** role (and any role called "You", "Me" or "Human" to begin with) is a
+  person's: the heads stop at that line, the page shows it as a cue, and once someone has
+  said it into a mic (half its words, or its last few; a long line can come in bits) they
+  carry on. The line after it is made while they say theirs, so the heads come back in
+  quickly. **Next line** skips a cue. Say "cut" or "stop", or press **End script**, to end it.
+- Each line said, and what a person said for theirs, goes to `server/script-log.jsonl`.
+- Try the casting text-only: `python dryrun.py script myscript.txt --heads ivy theo`
+  (`--human You` to give a role to a person).
 
 ## Interview mode
 

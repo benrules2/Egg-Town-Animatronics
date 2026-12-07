@@ -15,3 +15,4 @@ server/medusa/*.mp3
 # Interview mode: your show config and its turn log stay local
 server/medusa/server/interview.json
 server/medusa/server/interview-log.jsonl
+server/medusa/server/script-log.jsonl
