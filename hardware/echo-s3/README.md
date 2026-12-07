@@ -8,7 +8,7 @@ I've had mine made, and they work, but treat this as a hobby board, not a produc
 
 ## What's in here
 
-- `echo-s3_gerbers.zip`: the board itself. Upload this to any fab (I've used PCBWay and the files are set up for JLCPCB).
+- `echo-s3_gerbers.zip`: the board itself. Upload this to any fab (I used JLCPCB, and the files are set up for it).
 - `echo-s3_bom.csv` and `echo-s3_cpl.csv`: parts list and placement files for JLCPCB assembly (top side only).
 
 ## Ordering
