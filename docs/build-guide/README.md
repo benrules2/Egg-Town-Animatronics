@@ -1,130 +1,135 @@
-<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:f624bb83cfbbb415 -->
+<!-- Generated from Ben's Obsidian draft (robot-head-project/An Animatronic Hello World.md) by publish_guide.py. Edit the draft, not this file: changes here are refused at the next publish. sha256:f823cb6aef691916 -->
 # An Animatronic Hello World
 
-> **Work in progress.** This is a draft of a [cyber-omelette](https://github.com/benrules2/cyber-omelette) post, shared early so
-> the build can be tested. Expect gaps, TODOs and typos. If a step doesn't work, open an issue.
+> This guide is also a post on [Cyber Omelette](https://cyber-omelette.com/posts/an-animatronic-hello-world.html),
+> with an overlay showing which parts were written by a human and which by AI.
 
-I like robots, and had a good reason to build one for entertainment and whismy reasons in 2025. His name was JeffBot, and he had eyes, a mouth, and one moving arm. It took me at least 4 iterations to get the eyes, arm, and mouth mechanisms working (not to mention voice and personality), and I always wished there was some easier way to get from zero to one on a *very* bad interactive animatronic robot.
+I like robots, and had a great excuse to build a pointless [Jeff Probst](https://cyber-omelette.com/posts/building-robotic-jeff-probst.html) in 2025 for a gameshow with friends. It took me many many iterations to get the eyes, arm, and mouth mechanisms working (not to mention voice and personality).  When I started the project, I was surprised there wasn't some existing Chuck E. Cheese [/r/shittyrobots](https://www.reddit.com/r/shittyrobots/) version of this project to start from, so have been slowly working toward building that myself.
 
-So I kept plugging away on JeffBot; with a goal of making him out of 3d printed parts, rather than wood and whatever I could find. JeffBot was built for nearly zero internet connectivity as well, which made the brain side of things limited by complex laptop hardware. So I also re-worked the software side of things so the speech processing and thinking logic happens on a server. This server can still be a local laptop and disconnected from the internet; but it can also be a centralized server, driving many heads!
+<p align="center"><a href="jeffbot-original.jpg"><img src="jeffbot-original.jpg" width="450" alt="jeffbot original"></a></p>
 
-Which brings me to my second goal. Ever since I worked on Alexa (2017-2021), I have always wanted very simple robots to act out a play together for me. I can't articualte why that idea amuses me so much, but because I'm always asked, I will try. There is a magical moment with inanimate objects, where a small change in timing, or tone, makes the thing you are interacting with feel alive. With Billy Bass, just tweaking the timing of the jaw movements, was the difference between some semi-alive seeming thing, vs a pure automaton. So if you forced me at gunpoint to explain the robots-acting-out-a-play thing, its probably an experiment in what "feels" soul-like in machines; a question about if many simple machines feel more alive in numbers.
+To turn JeffBot into a shareable project, the first goal was making him out of 3d printed parts, rather than wood and whatever I could find. The second goal was moving to a server client model, to make it a bit more scalable and much easier to set up. JeffBot was built for a nearly-offline case, but that makes it much more complex and will almost never be needed for community projects.
 
-That requires multiple robots. So a second goal was to make this scalable for myself, so I can could connect many robots and make them dance.
+Moving to server driven actions also unlocks another dream. Since an Alexa hackathon in 2017, I have yearned for a troupe of robot pals to act out plays with and perform for me. I can't articulate why that idea amuses me, but it likely comes from the magical moment animatronics transition from machines, to things that actually feel a bit alive. Sometimes, just randomizing a flapping panel is all our brain needs to believe it's a jaw. Finding the minimal coordination needed for this is quite fascinating for me, and I've been curious if the bar goes down or up for groups of shitty robots.
+
+Heres a good idea of how it went:
+
+<p align="center"><a href="https://youtu.be/KDMqT96bWl0"><img src="../media/egg-town-demo-poster.jpg" width="640" alt="Egg Town demo (click to watch on YouTube)"></a></p>
 
 ## What this project contains
 
-I am happy to say, I pulled off my goal of making this easy to make, with a central server driving many personas at once. This project contains many sub-projects as well. The robot head itself has some simple mechanisms, which on their own bring a "maker" some building blocks to build their first robot.
+The full project is a group of animatronic characters, interacting with spoken language via a server, and collaborating in their responses. It's made up of subprojects however, that may be useful on their own:
+1. The Robot Mechanisms: The 3d models alone demonstrate some absurdly simple robotic mechanisms for animatronics. Lots of room to experiment and modify!
+2. The Client/Server Relationship: Treating the heads as a thin client, talking to a smart server, matches the Voice Assistant architectures behind Alexa and Google Home. This project shares an interface to control connected mechanical devices that are listening and reacting.
+3. The Robot Brains: Also hosted on the server, is the orchestration logic to listen, decide who/when/what to respond, and several optimizations for this goal. There is speech detection, text-to-speech caching, filler phrases to hide latency, and more. This alone could be the starting point for your own personal assistant.
 
-The next layer up is the Bill-of-Materials for drive the robot. This is the actual motors, power supply, and microcontrollers that I use to power and drive my robots. Along with the firmware code that has been flashed to the components, and the wiring guide. I actually have two flavours of this as well; an the off-the-shelf version with some slightly advanced soldering on an Atomic Echo esp32 board, as well as a custom PCB I had made to make my life easier.
-
-Now we keep going up stack of powering a robot. If all you wanted was a robot head, and a chip to drive it, then you are off to the races with the steps above, and can find our own way to send it auto and movement commands. But I will also share my server that interacts with these robots, the thinking behind the API design, and the onboarding flows.
-
-And last of all, I will share the brain. Each of these robots has its own instructions, actions, and voice. I have built many iterations of a "voice harness" so you can talk to your projects in natural language, and this project shares that logic as well. This is things like pause detection, text-to-speech caching and parameters, filler phrases to hide latency, and more. Basically all the stuff that lets you roll-your-own voice assistant.
-
-If I did a good job writing this guide, and building this project, you should be free to pick and choose any of these components. My goal is to save dear readers time in building their own animatronic friends, to bring more silliness and building for the sake of it in into the world. The best case scenario is, some of you contribute back, and I get some cool new capabilities for my robots too!
+If I did a good job writing this guide, and building this project, you should be free to pick and choose any of these components. My goal is to save dear readers time in building their own animatronic friends, to bring more silliness and building for the sake of it into the world. The best case scenario is, some of you contribute back, and I get some cool new capabilities for my robots too!
 
 ## AI Usage Disclosure
 
-I have observed in the maker community, quite a negative reaction to project slop. I have no intention of presenting all of this as 100% elbow grease generated. Even this post will have AI assistance (and if all goes well, maybe I can even do a versioning system that allows visualization of how AI input changed the final post? Will see what I can do, and delete this via AI later if nothing happens).
+In the modern era, there are mixed camps when it comes to building with AI. In my experience, it makes a much wider scope do-able with one builder. It also makes some of the accomplishments feel hollow, and some of the old joy of problem solving has sadly vanished. But AI has unlocked a breadth of new possibilities as well.  So while I *can* do most of this project by hand, I have had AI assistance many steps along the way as well.
 
-So here's some disclosure on what was me, and what was AI:
+So I thought I'd track meticulously how this project was completed. So on the [Cyber Omelette version of this post](https://cyber-omelette.com/posts/an-animatronic-hello-world.html), I have added an overlay showing what is entirely human, AI/Human collaboration, and purely AI. This will reveal insights into where I leaned on machines, and where I spent the most time thinking. I also have a companion post [Human vs AI](https://cyber-omelette.com/posts/an-animatronic-hello-world-who-made-what.html)  (AI generated) breaking down in more detail the ratios and types of collaborations, with examples from my conversations while building.
 
-1. First Billy Bass animatronics projects  - no AI at all, didn't exist
-2. JeffBot 1.0 - AI coding started existing while I was building this... I wrote the code by hand and designed everything by hand, but would get some LLM assistance on the function level in python (i.e. optimizing a for loop, asking why my servos were jittering and getting advice.)
-	1. I even optimized the MLX GPU code for the voice generation, as the Mac implementation of f5tts wasn't quite performant for real-time out of the box
-3. Robot Heads (this project needs a better name) - much more collaborate:
-	1. The 3d models themselves were done by hand, with 4-5 iterations.
-		1. In the final fine tuning phases, used claude to help with the 'horn' clicking into the eye roll, and making it slightly easier to assemble.
-			1. (As often as not, these tweaks failed, I'm not sure this was useful)
-	2. I moved the Firmware from Raspberry Pi to Atom Echo first, and then an ESP32 later. All of this code was AI generated, with a link to me previously hand-written Raspberry pi logic.
-		1. It didn't work well originally as well, so many hours of iterating with the coding agent were logged. This isn't a first pass, and the code itself has been reviewed
-	3. The server:
-		1. The server code was entirely AI generated, but with context inputs for the multiple voice-harness and JeffBot repos and branches for reference.
-			1. During coding, especially on the Voice Processing logic, I was extremely opinionated. Bad things were built around caching. The robot really wasn't good at building its logic. But I iterated on the user-experience level. I would often give technical guidance as well, with instructions for the coding agent I never could have known had I not done this professionally, and as a hobby, for 15 years.
+I am **very** curious to see how transparency in this regard goes. Running a second project like this against my other already-pointless-and-time-consuming projects is also a great example of how AI lets us do more. I lose the thrill of coding this by hand, but the project does get bigger and more ambitious.
 
-So there is no attempt to pass this project as entirely self-built. But it's also no an out-of-the-box AI product. So you can go in with your eyes open here and choose your own balance.
+But enough on that endless discussion... let's get to the real deal!
 
-Now lets get into the real deal!
-
-## Building the Head
+# Building Your First Animatronic Friend
+## 1. Print and Assemble the Head
 
 The models for this are hosted on [Thingiverse](https://www.thingiverse.com/thing:7441561/files) and maybe more to come. It consists of a few key pieces:
-1. The main body. This is the largest print, with slots for the servos, and some misc things you can attach a speaker or PCB too.
+1. The main body. This is the largest print, with slots for the servos, and some misc things you can attach a speaker or PCB to.
 2. The Jaw. A claw hinge that snaps onto the main body.
-3. The Eyes Roll. The pictures of the eyes get taped on here.
+3. The Eye Roll. The pictures of the eyes get taped on here.
 4. The Claws. These two claws go on either side of the eye roll, and one gets screwed or glued to the servo horn.
 
-<a href="build-parts-laid-out.jpg"><img src="build-parts-laid-out.jpg" width="400" alt="build parts laid out"></a>
+<p align="center"><a href="build-parts-laid-out.jpg"><img src="build-parts-laid-out.jpg" width="400" alt="build parts laid out"></a></p>
 
-### Assembly
+1. Screw the servo horn onto the claw with the servo horn inlay (you may need to pry with a knife after printing)
 
-1. Screw the servo horn onto one of the claws.
-
-<a href="build-01-claw-and-servo-horn.jpg"><img src="build-01-claw-and-servo-horn.jpg" width="400" alt="build 01 claw and servo horn"></a>
+<p align="center"><a href="build-01-claw-and-servo-horn.jpg"><img src="build-01-claw-and-servo-horn.jpg" width="400" alt="build 01 claw and servo horn"></a></p>
 
 2. Fit the eye servo to the claw.
 
-<a href="build-02-servo-on-claw.jpg"><img src="build-02-servo-on-claw.jpg" width="400" alt="build 02 servo on claw"></a>
+<p align="center"><a href="build-02-servo-on-claw.jpg"><img src="build-02-servo-on-claw.jpg" width="400" alt="build 02 servo on claw"></a></p>
 
 3. Slide the servo and claw into one end of the eye roll. The second claw goes in the other end as the idler.
 
-<a href="build-03-servo-into-eye-roll.jpg"><img src="build-03-servo-into-eye-roll.jpg" width="400" alt="build 03 servo into eye roll"></a>
+<p align="center"><a href="build-03-servo-into-eye-roll.jpg"><img src="build-03-servo-into-eye-roll.jpg" width="400" alt="build 03 servo into eye roll"></a></p>
 
 4. On the main body, the two uprights take yellow caps that hold the roll in place.
 
-<a href="build-04-chassis-with-caps.jpg"><img src="build-04-chassis-with-caps.jpg" width="400" alt="build 04 chassis with caps"></a>
+<p align="center"><a href="build-04-chassis-with-caps.jpg"><img src="build-04-chassis-with-caps.jpg" width="400" alt="build 04 chassis with caps"></a></p>
 
-5. Drop the roll into the uprights, then press the caps on.
+5. Drop the roll into the uprights, manoeuvring the servo into its slot first, and then snapping in the axle side
 
-<a href="build-05-cap-clips-on.jpg"><img src="build-05-cap-clips-on.jpg" width="400" alt="build 05 cap clips on"></a>
+<p align="center"><a href="build-05-cap-clips-on.jpg"><img src="build-05-cap-clips-on.jpg" width="400" alt="build 05 cap clips on"></a></p>
 
-<a href="build-06-eye-roll-mounted.jpg"><img src="build-06-eye-roll-mounted.jpg" width="400" alt="build 06 eye roll mounted"></a>
+<p align="center"><a href="build-06-eye-roll-mounted.jpg"><img src="build-06-eye-roll-mounted.jpg" width="400" alt="build 06 eye roll mounted"></a></p>
 
-6. The jaw servo sits in the slot in the middle of the base.
+6. Place the jaw servo into the slot in the middle of the base.
 
-<a href="build-07-jaw-servo.jpg"><img src="build-07-jaw-servo.jpg" width="400" alt="build 07 jaw servo"></a>
+<p align="center"><a href="build-07-jaw-servo.jpg"><img src="build-07-jaw-servo.jpg" width="400" alt="build 07 jaw servo"></a></p>
 
-7. The jaw plate hinges along the bottom front of the body.
+7. Snap the jaw plate hinge into the axle in front of the supports.
 
-<a href="build-08-jaw-plate.jpg"><img src="build-08-jaw-plate.jpg" width="400" alt="build 08 jaw plate"></a>
+<p align="center"><a href="build-08-jaw-plate.jpg"><img src="build-08-jaw-plate.jpg" width="400" alt="build 08 jaw plate"></a></p>
 
-8. A bent piece of stiff wire links the jaw servo's horn to the tab on the jaw plate, so the plate drops when the servo turns.
+8. Cut a piece of stiff wire, and link the jaw servo's horn to the tab on the jaw plate, so the plate drops when the servo turns.
 
-<a href="build-09-jaw-wire-linkage.jpg"><img src="build-09-jaw-wire-linkage.jpg" width="400" alt="build 09 jaw wire linkage"></a>
+<p align="center"><a href="build-09-jaw-wire-linkage.jpg"><img src="build-09-jaw-wire-linkage.jpg" width="400" alt="build 09 jaw wire linkage"></a></p>
 
-# Connecting to a Microcontroller
+9. Print your character from the server (see [Creating your First Character](#creating-your-first-character)), cut along the dotted lines, and glue the face onto the face plate and the jaw onto the jaw flap.
 
-### Off-The-Shelf Atom Micro
+<p align="center"><a href="face-01-printed-sheets.jpg"><img src="face-01-printed-sheets.jpg" width="400" alt="face 01 printed sheets"></a></p>
+
+10. Before glueing the eye strip, wrap it onto the eye roll and spin the eye-roll servo by hand while it's assembled. Make sure the eye expressions map to the extreme ends of the servo's range of motion (you calibrate this further in the server).
+
+<p align="center"><a href="face-02-assembled.jpg"><img src="face-02-assembled.jpg" width="400" alt="face 02 assembled"></a></p>
+
+## 2. Connecting to a Microcontroller
+
+I started this project with a Raspberry Pi, and then moved to an M5 Atom stack with a speaker soldered on. From there, I got a custom PCB printed, which was my final form for the heads. The board files are now in the repo, and I'm gauging interest in a bulk run (see [Getting a Board](#getting-a-board)). But since not everyone wants to order a PCB, I am also sharing the steps to hack your M5 Atom stack, in addition to the custom PCB path.
+
+### 2a. Off-The-Shelf Atom Micro
+
 I really like the [M5Stack Atom](https://www.mouser.ca/c/?m=M5Stack&series=ATOM) microcontroller, as it comes with a speaker and mic already onboard. It's ESP based as well, with a few GPIO inputs. The main challenge though, is the speaker is just too quiet.
 
 I got around this by opening up the Atom, cutting off the existing speaker wires, and just attaching a new louder speaker. The setup goes something like this:
 
-That parts you will need are:
+The parts you will need are:
 1. M5Stack Atom Echo ([C008-C](https://www.mouser.com/ProductDetail/170-C008-C), Mouser 170-C008-C)
 2. USB 5v Power Supply: I used a [WeeFancy 10,000 mAh battery pack](https://link.amazon/B07f5gMaw), so the head runs without a wall plug
 3. USB-C breakout boards, to tap 5V and GND off the supply ([10-pack](https://link.amazon/B04GmdgMZ))
 4. Speaker, 4 Ohm 3 Watt: the [Adafruit 1314](https://www.adafruit.com/product/1314) (3", Mouser 485-1314), or the smaller [PATIKIL minis](https://link.amazon/B0gy6Bvu4) (4-pack)
 5. Soldering Iron, some spare wires
 
-### Upgrading the Speaker
+<details><summary><strong>Upgrading the Speaker</strong></summary>
 
 If you open the Atom up, you'll see the speaker wires quite obviously. Simply pull those off, and solder on two new wires off the positive and negative terminals:
 
-<a href="atom-echo-speaker-wires-soldered.jpg"><img src="atom-echo-speaker-wires-soldered.jpg" width="400" alt="atom echo speaker wires soldered"></a>
+<p align="center"><a href="atom-echo-speaker-wires-soldered.jpg"><img src="atom-echo-speaker-wires-soldered.jpg" width="400" alt="atom echo speaker wires soldered"></a></p>
 
-Then connecting these new extended wires to you 4 Ohm speaker will give much louder sound!
+Then connecting these new extended wires to your 4 Ohm speaker will give much louder sound!
 
-<a href="wiring-atom-echo-speaker-usb-c.jpg"><img src="wiring-atom-echo-speaker-usb-c.jpg" width="400" alt="wiring atom echo speaker usb c"></a>
+<p align="center"><a href="wiring-atom-echo-speaker-usb-c.jpg"><img src="wiring-atom-echo-speaker-usb-c.jpg" width="400" alt="wiring atom echo speaker usb c"></a></p>
 
-### Connecting the Power
-Because the ESP32 doesnt output enough power on its own, you'll want to get an external power supply. I found a USB one that allows a single input however, with multiple devices powered. Using a USB-C breakout board, solder the servos' red (5V) and brown (GND) wires to its VBUS and GND pads. These can then be plugged into the 5v and GNG pins on the Atom.  The servos should also take their power directly from the USB power supply, rather than the Atom Pins. I do this my using a small breadboard with the direct USB power POS and GND. Servo power is pulled from the breadboard.
+</details>
 
-<a href="wiring-breadboard-power.jpg"><img src="wiring-breadboard-power.jpg" width="400" alt="wiring breadboard power"></a>
+<details><summary><strong>Connecting the Power</strong></summary>
 
-Sharing the same power supply means you get a common ground for the servos, and the Atom as well, which is needed for a clean servo signal. If you're finding noise or restarts as well, you can also add a capacity across the 5V and GND inputs for the server power rail. I only did this on my Pumpkin robot however, and didn't need it for the 3d printed ones. The custom board has a 470 µF one built in too, so gets taken care of automatically.
+Because the ESP32 doesn't output enough power on its own, you'll want to get an external power supply. I found a USB one that allows a single input however, with multiple devices powered. Using a USB-C breakout board, solder two wires to its VBUS (5V) and GND pads. These can then be plugged into the 5V and GND pins on the Atom.  The servos should also take their power directly from the USB power supply, rather than the Atom Pins. I do this by using a small breadboard with the direct USB power POS and GND. Servo power is pulled from the breadboard.
 
-# Connecting the Motors
+<p align="center"><a href="wiring-diagram-atom-echo.jpg"><img src="wiring-diagram-atom-echo.jpg" width="600" alt="wiring diagram atom echo"></a></p>
+
+<p align="center"><a href="wiring-breadboard-power.jpg"><img src="wiring-breadboard-power.jpg" width="400" alt="wiring breadboard power"></a></p>
+
+Sharing the same power supply means you get a common ground for the servos, and the Atom as well, which is needed for a clean servo signal. If you're finding noise or restarts as well, you can also add a capacitor across the 5V and GND inputs for the servo power rail. I only did this on my Pumpkin robot however (see the [demo below](#multiple-heads-multiple-robot-mechanisms)), and didn't need it for the 3d printed ones. The custom board has a 470 µF one built in too, so gets taken care of automatically.
+
+</details>
+
+<details><summary><strong>Connecting the Motors</strong></summary>
 
 To connect the motors, you simply need to find the right pins to match your firmware. If you follow what is in my repo, you'll want the eyes on **G25** and the mouth on **G21**.
 
@@ -138,10 +143,12 @@ Each SG90 has three wires:
 
 A few gotchas I hit along the way:
 - **Don't borrow the audio pins.** G19, G22, G23 and G33 run the Atom Echo's mic and speaker, using those can mess with the playback and speaker outputs, so should be avoided.
-- **The Grove port works too.** It has 5V, GND and two more pins, which is handy if you'd rather not solder to the header. I soldered dupont wires onto the end of a Grove extension cable in a Pumpkin version of this which I will share layer and link back.
-- **Don't worry about exact servo angles.** - I leave the servo horn roughly in the middle, and on the SG90s jsut feel by hand it has some range. Both the mouth and eyes can be calibrated after install, or adjusted if needed pretty easily. .
+- **The Grove port works too.** It has 5V, GND and two more pins, which is handy if you'd rather not solder to the header. I soldered dupont wires onto the end of a Grove extension cable in the [Pumpkin version](#multiple-heads-multiple-robot-mechanisms) of this.
+- **Don't worry about exact servo angles.** - I leave the servo horn roughly in the middle, and on the SG90s just feel by hand it has some range. Both the mouth and eyes can be calibrated after install, or adjusted if needed pretty easily.
 
-## Off the Shelf Firmware
+</details>
+
+<details><summary><strong>Installing the Firmware</strong></summary>
 
 For the firmware, I kept the instructions as minimal as possible. I want my server to do the thinking, so the microcontrollers focus on simply streaming audio to the server, playing audio back from the server, and driving the motors from the server.
 
@@ -156,8 +163,8 @@ The status LED tells you where it's at:
 | Green | Connected; talk to it |
 | Purple | Updating over Wi-Fi |
 
-### Flashing
-The M5Stack Firmware can be found under the `firmware/atom` folder in my [Egg Town Animatronics repo](https://github.com/benrules2/Egg-Town-Animatronics). I like to use VSCode with the PlatformIO extension to flash the device. To flash it, connect install [PlatformIO](https://platformio.org/install) (the VS Code extension is easiest), then:
+**Flashing**
+The M5Stack Firmware can be found under the `firmware/atom` folder in my [Egg Town Animatronics repo](https://github.com/benrules2/Egg-Town-Animatronics). I like to use VSCode with the PlatformIO extension to flash the device. To flash it, install [PlatformIO](https://platformio.org/install) (the VS Code extension is easiest), then:
 
 ```bash
 git clone https://github.com/benrules2/Egg-Town-Animatronics.git egg-town-animatronics
@@ -177,14 +184,18 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 The head finds it on your network by itself. When the LED goes green, say something and it should say it back. If it's stuck on orange, check the head and the computer are on the same network (on macOS, allow Python through the firewall when asked).
 
-**Updates over Wi-Fi.**
+</details>
+
+<details><summary><strong>Extras: Wi-Fi Updates and Command Line</strong></summary>
+
+**Updates over Wi-Fi**
 After the first USB flash you never need to plug it in again. From `firmware/atom`: each head names itself `robo-head-` plus the last four characters of its MAC address (printed on the serial log at boot):
 
 ```bash
 pio run -e ota -t upload --upload-port robo-head-xxxx.local
 ```
 
-**Sending it commands from the command line.**
+**Sending it commands from the command line**
 The head doesn't take commands directly. It only talks to the server, and the server has a small HTTP API on port 8080. These commands need the full server (`server/medusa`, more on that in the next part). The starter server above doesn't have this API. With it running, you can make a head talk from any terminal on your network:
 
 ```bash
@@ -202,13 +213,17 @@ curl -X POST http://<server-ip>:8080/api/say -d '{"text": "We are one", "togethe
 curl -X POST http://<server-ip>:8080/api/stop -d '{}'
 ```
 
-## Custom PCB Board
+</details>
 
-<a href="echo-s3-custom-board.jpg"><img src="echo-s3-custom-board.jpg" width="400" alt="echo s3 custom board"></a>
+### 2b. Custom PCB Board
 
-To make my life easier, I had my own board made that does it all in one go. It's all the pieces used in the "off-the-shelf" version, but baked into one board. What I love about it is there is a single input for power, four slots for servos with enough current to drive them, as well as a mic and powerful speaker output built in. It's also got a full ESP32 with all the headers to go with it, so extending with more LEDS / Sensors / etc is very doable.
+To make my life easier, I decided to try my hand at a custom PCB order. I wanted something with USB power supply onboard that could power the servos and an ESP32. I also wanted a mic, and speaker output, and had the opportunity to include a capacitor (470 µF) on the power rail to smooth out the servo power.
+
+It's all the pieces used in the "off-the-shelf" version, but baked into one board. What I love about it is there is a single input for power, four slots for servos with enough current to drive them, as well as a mic and powerful speaker output built in. It's also got a full ESP32 with all the headers to go with it, so extending with more LEDs / sensors / etc is very doable.
 
 It's also a bit beefier in terms of ram than the ESP-pico, with 8MB of PSRAM available vs none on the Atom's ESP32-PICO (it only has about 520 KB of built-in RAM). That gives more space for more on-device buffering and streaming, changing the math on interacting with the server when internet is sketch.
+
+<p align="center"><a href="echo-s3-custom-board.jpg"><img src="echo-s3-custom-board.jpg" width="400" alt="echo s3 custom board"></a></p>
 
 Here is how I wire into this custom PCB:
 
@@ -222,33 +237,47 @@ Here is how I wire into this custom PCB:
 
 Each servo header has three pins, marked on the board: **G** (ground, brown wire) nearest the J label, then **+** (5V, red), then **S** (signal, orange). The firmware calls J4 to J7 "S1" to "S4".
 
-<a href="custom-board-wired-in-head.jpg"><img src="custom-board-wired-in-head.jpg" width="400" alt="custom board wired in head"></a>
+<p align="center"><a href="wiring-diagram-echo-s3.jpg"><img src="wiring-diagram-echo-s3.jpg" width="600" alt="wiring diagram echo s3"></a></p>
 
-### Getting a Board
+<p align="center"><a href="custom-board-wired-in-head.jpg"><img src="custom-board-wired-in-head.jpg" width="400" alt="custom board wired in head"></a></p>
 
-If you want one of your own, the [Gerber files](../../hardware/echo-s3/echo-s3_gerbers.zip) are in the repo, along with the parts list and placement files for JLCPCB assembly. The [echo-s3 folder](../../hardware/echo-s3/) has the ordering steps and the full pin map. My last run from JLCPCB was $35.83 CAD for 5 boards, shipping included. (The board files are CC BY-NC-SA 4.0, so build and remix away, just not for sale.)
+#### Getting a Board
 
-If you'd rather not order a batch yourself, I'm thinking about doing a small run. Fill out the [interest form](https://docs.google.com/forms/d/e/1FAIpQLSf1oQISc4A6ok8PYgnak2ydWfCsZbL1rQXrDIhA1WcpGZMKwQ/viewform) and I'll be in touch if it goes ahead.
+I'm collecting interest on a bulk run of these boards, so if you want one please fill out the [interest form](https://docs.google.com/forms/d/e/1FAIpQLSf1oQISc4A6ok8PYgnak2ydWfCsZbL1rQXrDIhA1WcpGZMKwQ/viewform) and I'll be in touch if it goes ahead. I'm also sharing the [Gerber files](https://github.com/benrules2/Egg-Town-Animatronics/blob/main/hardware/echo-s3/echo-s3_gerbers.zip) in the repo, which I used to place my order with JLCPCB. So if you want to order your own, go right ahead. The [echo-s3 folder](https://github.com/benrules2/Egg-Town-Animatronics/tree/main/hardware/echo-s3) has the ordering steps and the full pin map. My last run from JLCPCB was $35.83 CAD for 5 boards, shipping included. The board files are CC BY-NC-SA 4.0, so build and remix away, just please don't become a commercial juggernaut and laugh at me from your yacht of animatronic friends.
 
-### Custom Board Firmware
+<details><summary><strong>Custom Board Firmware</strong></summary>
 
-Similar to the M5Stack Atom, for the custom board I recommend VSCode with the PlatformIO extension. To flash it, connect install [PlatformIO](https://platformio.org/install) (the VS Code extension is easiest), then run the following command (note the `/s3` directory) while connected to the board's usb port:
+Similar to the M5Stack Atom, for the custom board I recommend VSCode with the PlatformIO extension. To flash it, install [PlatformIO](https://platformio.org/install) (the VS Code extension is easiest), then run the following while connected to the board's USB port (note the `/s3` directory):
 
 ```bash
-cd egg-town-animatronics/firmware/s3
+git clone https://github.com/benrules2/Egg-Town-Animatronics.git egg-town-animatronics
+cd egg-town-animatronics/firmware
+cp .env.example .env   # set ROBOT_HEAD_OTA_PASSWORD to any random string
+cd s3
 pio run -t upload
 ```
 
-### Wifi Setup
+The echo server test from 2a works the same way here, and is a good first check.
+
+</details>
+
+<details><summary><strong>Wifi Setup</strong></summary>
+
 Wifi setup for the custom board is on by default when no network is known, or can be toggled by pressing the BOOT button for 1s within the first 3s of power up. The LED will turn yellow when in pairing mode.
 
- ### Special Note on Mic Levels
- The mic onboard this device auto calibrates the levels when you first speak. If your head cant hear anything you say, you may need to adjust the MIC_SHIFT in `s3/src/config.h`. This has always worked out-of-the-box for me, but rooms with very different acoustics may still need adjusting.
+</details>
+
+<details><summary><strong>Special Note on Mic Levels</strong></summary>
+
+ The mic onboard this device auto calibrates the levels when you first speak. If your head can't hear anything you say, you may need to adjust the MIC_SHIFT in `s3/src/config.h`. This has always worked out-of-the-box for me, but rooms with very different acoustics may still need adjusting.
+
+</details>
 
 # Creating your First Character
 
 ### By Hand
-So you've probably spotted how this will work. The face plate takes a picture of a face. The jaw flap, gets a printed picture of the jaw. The eye-roll is perhaps the most mysterious, but this gets 3 different eye expressions at various rotations of the roll.
+
+So you've probably spotted how this will work. The face plate takes a picture of a face. The jaw flap gets a printed picture of the jaw. The eye-roll is perhaps the most mysterious, but this gets 3 different eye expressions at various rotations of the roll.
 
 Talking -> Jaw Flapping
 Blinking -> Spinning the Eyes to a new expression
@@ -256,7 +285,7 @@ Speaking -> Streaming Audio to the head
 
 ### Through the Server
 
-To start your server, checkout the repo, and navigate to the `egg-town-animatronics/server/medusa` directory. In there, you'll find a `run.sh` script, which creates a python `.venv` environment, makes a copy of the `.env` file for your local system, and an [OpenRouter](https://openrouter.ai/workspaces/default/keys) or [Cohere](https://dashboard.cohere.com/welcome/register) API Key. If keys are not set, you will also be prompted in the browser for this, so it is ok to delay this step.
+To start your server, checkout the repo, and navigate to the `egg-town-animatronics/server/medusa` directory. In there, you'll find a `run.sh` script, which creates a python `.venv` environment, makes a copy of the `.env` file for your local system, and asks for an [OpenRouter](https://openrouter.ai/workspaces/default/keys) or [Cohere](https://dashboard.cohere.com/welcome/register) API Key. If keys are not set, you will also be prompted in the browser for this, so it is ok to delay this step.
 
 ```
 git clone https://github.com/benrules2/Egg-Town-Animatronics.git egg-town-animatronics
@@ -292,7 +321,7 @@ The creation flow goes something like this:
 	4. Adjust the mouth slider to fit the animated virtual personality
 	5. Save Character
 
-<a href="character-steps.jpg"><img src="character-steps.jpg" width="400" alt="character steps"></a>
+<p align="center"><a href="character-steps.jpg"><img src="character-steps.jpg" width="400" alt="character steps"></a></p>
 
 ## Connecting to the Server
 
@@ -316,32 +345,37 @@ My heads can also reach my server when they leave the house, through a [Cloudfla
 Rather than write out all the instructions here, I would recommend connecting to your favourite coding buddy agent, and just pointing them at the egg-town-animatronics repo, and Cloudflare Tunnel.
 ### Customizations
 
-There's a LOT of stuff in this project. Animatronics, connected microcontrollers, voice processing stack, and a thin client fat backend hosting pattern much like Alexa. What I've shown here is just one version of bringing all these components together!
-
-Theres a lot of re-usable and replacable stuff in here however, so I wanted to call out a few things other people might do with pieces of this repo:
+There's a LOT of stuff in this project, and all of it is meant to be pulled apart. Here's where I'd start with each piece:
 
 1. **DIY Voice Assistant**: This basically re-builds Alexa, but with generative models as the orchestrator. If you wanted a personal assistant, just don't build the robot stuff! Even the stage at http://localhost:8080/stage lets you talk to a character through your computer's mic and speaker. Add some MCPs, and you could be controlling your timers/alarms/calendars and beyond.
-2. **Orchestration Backend**: The server that controls the robots adds quite a bit of orchestration, latency trade offs, character defining, and more. But there are an infinite number of ways to drive an connected animatronic device. Writing the backend but keeping the hardware could enable some interesting new behaviours. The `server/starter` folder is the place to begin: fill in three classes in `my_pipeline.py` (speech-to-text, the brain, and text-to-speech) and it handles talking to the heads for you. The full protocol is in `docs/server-spec.md` if you'd rather start from scratch.
-3. **Animatronics Baseline**: I was trying to make the simplest possible animated thing. The mechanisms are flexible, extensible, and most of all, extremely simple. Instead of blinking for example, you could be changing the sky of a panorama. The jaw motion could be adapted to move waves back and forth for a puppet show. The basic building blocks of coordinated servo motion are there, and the world is your oyster. This project gives you a template to let your electronics projects be orchestrated from a server.
+2. **Orchestration Backend**: Keep the hardware, and write your own backend. The `server/starter` folder is the place to begin: fill in three classes in `my_pipeline.py` (speech-to-text, the brain, and text-to-speech) and it handles talking to the heads for you. The full protocol is in `docs/server-spec.md` if you'd rather start from scratch. There are an infinite number of ways to drive a connected animatronic device, so this could enable some interesting new behaviours.
+3. **Animatronics Baseline**: I was trying to make the simplest possible animated thing. Instead of blinking for example, you could be changing the sky of a panorama. The jaw motion could be adapted to move waves back and forth for a puppet show. The basic building blocks of coordinated servo motion are there, and the world is your oyster.
 
-People are encouraged to take from this project just the pieces that work. If you do something really cool, it would be great to get some feature branches submitted back too, and build a better platform together.
-## Demos
+If you do something really cool, feature branches are very welcome!
+## More Demos
 
 ### Multiple Heads, Multiple Robot Mechanisms
 
 A great part of this project is that many robots can interact with each other. This was a north star for me, and I was very happy when it came true.
 
-Another cool part is that when the firmware connects to the server, it also advertises what movements are available. So you dont need to use the flappy jaw and eye roll, you can make custom animatronics like the pumpkin picture below, where the eyes are two LED grids instead.
+Another cool part is that when the firmware connects to the server, it also advertises what movements are available. So you don't need to use the flappy jaw and eye roll, you can make custom animatronics like the pumpkin picture below, where the eyes are two LED grids instead.
 
 The firmware advertises what can be done with the eyes, and the server decides when to fire those signals.
 
-<a href="halloween-pumpkin.jpg"><img src="halloween-pumpkin.jpg" width="450" alt="halloween pumpkin"></a>
+<p align="center"><a href="halloween-pumpkin.jpg"><img src="halloween-pumpkin.jpg" width="450" alt="halloween pumpkin"></a></p>
 
 So here is a demo of many things at once.... Two characters on the web page "stage", my personal 3d printed head, and the pumpkin. These all work together in "hive mind" mode reciting The Raven as a group. Make sure to catch the closing lines, where they all speak together.
 
-<a href="halloween-raven.mp4"><img src="halloween-raven-poster.jpg" width="640" alt="halloween raven (click to play)"></a>
+<p align="center"><a href="halloween-raven.mp4"><img src="halloween-raven-poster.jpg" width="640" alt="halloween raven (click to play)"></a><br><a href="halloween-raven.mp4">▶ Play the video</a></p>
 
-[▶ Play the video](halloween-raven.mp4)
+### Comedy Bang Bang
+
+I'm a huge Comedy Bang Bang fan, so when thinking about who the best people to chat with would be, I thought of Scott Aukerman and Paul F Tompkins. In this demo, I fashion myself as one of those "walked in off the street" guests. I added an "interview mode" in my server as well, to pre-load some dialogue and make a presentation you watch rather than live interaction.
+
+<p align="center"><a href="cbb-demo.mp4"><img src="cbb-demo-poster.jpg" width="640" alt="cbb demo (click to play)"></a><br><a href="cbb-demo.mp4">▶ Play the video</a></p>
 
 ### Closing Statements
-I hope you enjoyed this project, learned something, and got a few ideas of your own! It was a lot of fun to make, and I wont be stopping anytime soon. Please share and extension ideas, or requests for the Robot Troupe to act out.
+
+Wow, what a big and long project this has been! And at the same time, its completely pointless, and not especially challenging at any single stage. If anything, I think of this as a testament to not giving up on a project, even when you
+
+I hope you enjoyed this project, learned something, and got a few ideas of your own! It was a lot of fun to make, and I won't be stopping anytime soon. Please share any extension ideas, or requests for the Robot Troupe to act out.
